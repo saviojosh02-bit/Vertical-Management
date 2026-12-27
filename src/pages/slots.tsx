@@ -1,0 +1,46 @@
+import { FormEvent, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { People, Row, db, loadPeople, nice, ok, useLoad } from '../lib/db';
+import { Days, Drawer, Head, State, Sure, ZoneSelect, attempt } from '../ui';
+import { useV } from '../main';
+import { DAY3, IST, clockShift, dayTime, hm, minutesIn, nextOccurrence, niceDate, timeIn, today, weekdayIn, zoneLabel } from '../lib/time';
+import { download } from '../lib/sheet';
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
+export function Slots() {
+  const v = useV(), [sp, setSp] = useSearchParams(), tut = sp.get('t') ?? '';
+  const { data: p, error, reload } = useLoad(() => loadPeople(v), [v]);
+  const [tz, setTz] = useState(IST), [only, setOnly] = useState(''), [open, setOpen] = useState<Row | null>(null), [add, setAdd] = useState(false);
+  if (!p) return <><Head title="Tutor slots" /><State error={error} loading={!error} /></>;
+  const slots = p.slots.filter((s) => (!tut || s.tutor_id === tut) && (tut || p.tutor.get(s.tutor_id)?.status === 'active') && (!only || (only === 'open' ? !s.student_id && s.status === 'open' : only === 'booked' ? !!s.student_id : s.status === 'blocked')))
+    .map((s) => { const at = nextOccurrence(s.weekday, s.start_time, p.tutor.get(s.tutor_id)!.timezone); return { ...s, day: weekdayIn(at, tz), min: minutesIn(at, tz), at } as Row; }).sort((a, b) => a.min - b.min);
+  return <><Head title="Tutor slots" sub="Each slot repeats every week."><button className="btn ghost" onClick={() => download(`${v}-slots-${today()}`, 'slots', p.slots, p)}>Download Excel</button><Link className="btn ghost" to={`/${v}/bulk?t=slots`}>Bulk update</Link><button className="btn" disabled={!p.tutors.length} onClick={() => setAdd(true)}>Add slots</button></Head>
+    <div className="filters"><select aria-label="Tutor" value={tut} onChange={(e) => setSp(e.target.value ? { t: e.target.value } : {})}><option value="">All active tutors</option>{p.tutors.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select><select aria-label="Show" value={only} onChange={(e) => setOnly(e.target.value)}><option value="">All slots</option><option value="open">Open</option><option value="booked">Booked</option><option value="blocked">Blocked</option></select><label className="inline">Show times in <ZoneSelect value={tz} set={(x) => setTz(x || IST)} /></label></div>
+    <State empty={!slots.length && (p.tutors.length ? 'No slots here yet. Use Add slots to open times for a tutor.' : <>Add a tutor first in <Link to={`/${v}/tutors`}>Tutors</Link>.</>)}>
+      <div className="week">{WEEK.map((d) => <section key={d}><h3>{DAY3[d]}</h3>{slots.filter((s) => s.day === d).map((s) => <button key={s.id} className={'slot ' + (s.student_id ? 'booked' : s.status)} onClick={() => setOpen(s)}><b>{timeIn(s.at, tz)}</b><span>{s.student_id ? p.student.get(s.student_id)?.name : s.status === 'blocked' ? 'Blocked' : 'Open'}</span>{!tut && <small>{p.tutor.get(s.tutor_id)?.name}</small>}</button>)}</section>)}</div></State>
+    {add && <AddSlots p={p} tut={tut} onClose={() => setAdd(false)} onDone={async () => { setAdd(false); await reload(); }} />}
+    {open && <SlotDrawer s={p.slots.find((x) => x.id === open.id) ?? open} p={p} onClose={() => setOpen(null)} reload={reload} />}</>;
+}
+function SlotDrawer({ s, p, onClose, reload }: { s: Row; p: People; onClose: () => void; reload: () => Promise<void> }) {
+  const v = useV(), t = p.tutor.get(s.tutor_id)!, st = p.student.get(s.student_id), [who, setWho] = useState(''), [from, setFrom] = useState(today());
+  const at = nextOccurrence(s.weekday, s.start_time, t.timezone), pick = p.student.get(who), sees = st ?? pick, shift = sees && clockShift(s.weekday, s.start_time, t.timezone, sees.timezone);
+  const act = (patch: Row, msg: string) => attempt(async () => { await ok(db(v).from('slots').update(patch).eq('id', s.id)); await reload(); onClose(); }, msg);
+  return <Drawer title={`${t.name}, ${DAY3[s.weekday]} ${hm(s.start_time)}`} onClose={onClose}><p className="muted">{s.duration_min} minutes, {zoneLabel(t.timezone)} time</p>
+    <table className="mini"><tbody><tr><td>India</td><td className="t">{dayTime(at, IST)}</td></tr>{t.timezone !== IST && <tr><td>Tutor ({zoneLabel(t.timezone)})</td><td className="t">{dayTime(at, t.timezone)}</td></tr>}{sees && <tr><td>{sees.name} ({zoneLabel(sees.timezone)})</td><td className="t">{dayTime(at, sees.timezone)}</td></tr>}</tbody></table>
+    {shift && <div className="note warn">Clocks change: from {niceDate(shift.date)} this class is at {shift.time} for {sees!.name}.</div>}
+    {st ? <><p>Booked for <b>{st.name}</b>{s.start_date && <> from {niceDate(s.start_date)}</>}.</p><div className="bar"><Sure className="btn ghost" label="Free this slot" sure="Remove the student?" onYes={() => act({ student_id: null }, 'Slot is open again')} /></div></>
+      : s.status === 'blocked' ? <button className="btn" onClick={() => act({ status: 'open' }, 'Slot opened')}>Open this slot</button>
+      : <div className="form"><div className="field"><label htmlFor="sw">Book for</label><select id="sw" value={who} onChange={(e) => setWho(e.target.value)}><option value="">Choose a student</option>{p.students.filter((x) => x.status === 'active').map((x) => <option key={x.id} value={x.id}>{x.name}{x.code ? ` (${x.code})` : ''}</option>)}</select></div><div className="field"><label htmlFor="sf">First class from</label><input id="sf" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
+          <div className="full bar"><button className="btn" disabled={!who || !from} onClick={() => attempt(async () => { const r = await ok<Row[]>(db(v).from('slots').update({ student_id: who, start_date: from }).eq('id', s.id).is('student_id', null).select('id')); if (!r.length) throw new Error('This slot was just taken.'); if (!pick!.tutor_id) await ok(db(v).from('students').update({ tutor_id: t.id }).eq('id', who)); await reload(); onClose(); }, 'Booked')}>Book slot</button><button className="btn ghost" onClick={() => act({ status: 'blocked' }, 'Slot blocked')}>Block</button></div></div>}
+    {!st && <div className="danger-zone"><Sure label="Delete slot" sure="Delete this slot?" onYes={() => attempt(async () => { await ok(db(v).from('slots').delete().eq('id', s.id)); await reload(); onClose(); }, 'Deleted')} /></div>}</Drawer>;
+}
+function AddSlots({ p, tut, onClose, onDone }: { p: People; tut: string; onClose: () => void; onDone: () => Promise<void> }) {
+  const v = useV(), [t, setT] = useState(tut), [days, setDays] = useState<number[]>([]), [from, setFrom] = useState('16:00'), [to, setTo] = useState('20:00'), [dur, setDur] = useState(60), [gap, setGap] = useState(0), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const tu = p.tutor.get(t), m = (x: string) => { const [h, i] = x.split(':').map(Number); return h * 60 + i; };
+  const starts: string[] = []; if (from && to && dur >= 15 && gap >= 0) { let end = m(to); if (end <= m(from)) end += 1440; for (let x = m(from); x + dur <= end && x < 1440; x += dur + gap) starts.push(`${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`); }
+  const go = async (e: FormEvent) => { e.preventDefault(); if (!t) return setErr('Choose a tutor.'); if (!days.length) return setErr('Pick at least one day.'); if (!starts.length) return setErr('No full slot fits between those times.'); setBusy(true); setErr('');
+    try { await ok(db(v).from('slots').insert(days.flatMap((weekday) => starts.map((start_time) => ({ tutor_id: t, weekday, start_time, duration_min: dur }))))); await onDone(); } catch (x) { setErr(nice(x) + (nice(x).includes('overlaps') ? ' Nothing was added.' : '')); } setBusy(false); };
+  return <Drawer title="Add slots" onClose={onClose}><form className="form" onSubmit={go}><div className="field full"><label htmlFor="at">Tutor</label><select id="at" value={t} onChange={(e) => setT(e.target.value)}><option value="">Choose a tutor</option>{p.tutors.filter((x) => x.status !== 'inactive').map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>{tu && <small>Times below are in {zoneLabel(tu.timezone)} time</small>}</div>
+    <div className="field full"><label>Days</label><Days value={days} set={setDays} /></div><div className="field"><label htmlFor="a1">From</label><input id="a1" type="time" value={from} onChange={(e) => setFrom(e.target.value)} /></div><div className="field"><label htmlFor="a2">To</label><input id="a2" type="time" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+    <div className="field"><label htmlFor="a3">Class length (minutes)</label><input id="a3" type="number" min={15} max={240} value={dur} onChange={(e) => setDur(+e.target.value)} /></div><div className="field"><label htmlFor="a4">Break between (minutes)</label><input id="a4" type="number" min={0} max={120} value={gap} onChange={(e) => setGap(+e.target.value)} /></div>
+    <p className="full muted">{starts.length ? <>Each day: {starts.map(hm).join(', ')}</> : 'No full slot fits between those times.'}</p>{err && <div className="note bad full">{err}</div>}<div className="full bar"><button className="btn" disabled={busy}>{busy ? 'Adding…' : `Add ${days.length * starts.length || ''} slots`}</button></div></form></Drawer>;
+}
