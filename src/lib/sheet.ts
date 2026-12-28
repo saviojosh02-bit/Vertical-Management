@@ -108,7 +108,7 @@ export function plan(kind: Kind, raw: any[][], p: People): Result {
       else if (c.opts) { const o = c.opts.find(([k, l]) => norm(k) === norm(s) || norm(l) === norm(s)); o && !['converted', 'demo_booked'].includes(o[0]) ? (data[c.key] = o[0]) : bad(`must be ${c.opts.filter((x) => !['converted', 'demo_booked'].includes(x[0])).map((x) => x[1]).join(', ')}`); }
       else data[c.key] = String(s);
     });
-    for (const { s, i } of subAt) { const x = val(r, i); if (!x || norm(x) === NONE) continue; const t = tutorBy(x); if (t) enrol.push({ subject: s, tutor_id: t.id }); else { noTutor.add(String(x)); errors.push(`Tutor “${x}” is not in the Tutor database`); } }
+    for (const { s, i } of subAt) { const x = val(r, i); if (!x || norm(x) === NONE || norm(x) === 'tutor not set') continue; const t = tutorBy(x); if (t) enrol.push({ subject: s, tutor_id: t.id }); else { noTutor.add(String(x)); errors.push(`Tutor “${x}” is not in the Tutor database`); } }
     let old: Row | undefined;
     if (kind === 'students' && data.code) old = p.students.find((s) => norm(s.code) === norm(data.code));
     if (kind === 'tutors') old = (data.code && p.tutors.find((t) => norm(t.code) === norm(data.code))) || tutorBy(data.name) || undefined;
@@ -124,8 +124,8 @@ export function plan(kind: Kind, raw: any[][], p: People): Result {
 const cell = (c: Col, v: any): string => v == null || v === '' ? '' : c.kind === 'time' ? hm(v) : c.kind === 'days' ? v.map((d: number) => DAYS[d]).join(', ') : c.kind === 'subjects' ? v.join(' | ') : c.kind === 'zone' ? zoneLabel(v) : c.kind === 'date' ? v.slice(0, 10).split('-').reverse().join('/') : c.opts ? c.opts.find((o) => o[0] === v)?.[1] ?? v : String(v);
 export async function download(name: string, kind: Kind, rows: Row[], p: People) {
   if (kind === 'slots') return saveXlsx(name, COLS.slots.map((c) => c.head), rows.map((s) => [DAYS[s.weekday], hm(s.start_time), s.subject ?? s.subjects.join(' | '), s.seated.map((x: Row) => p.student.get(x.student_id)?.name).join(', '), s.seated.map((x: Row) => p.student.get(x.student_id)?.code ?? '').join('; '), s.seated.length ? s.class_type : '', p.tutor.get(s.tutor_id)?.name ?? '', s.show === 'busy' ? 'Available' : SHOW[s.show], s.seated[0] ? cell({ key: '', head: '', kind: 'date' }, s.seated[0].start_date) : '']));
-  const extra = kind === 'students' ? p.subjects : [];
-  await saveXlsx(name, [...COLS[kind].map((c) => c.head), ...extra], rows.map((r) => [...COLS[kind].map((c) => cell(c, r[c.key])), ...extra.map((x) => { const e = (p.enrolOf.get(r.id) ?? []).find((y) => y.subject === x); return e ? p.tutor.get(e.tutor_id)?.name ?? '' : 'NOT ENROLLED'; })]));
+  const extra = kind === 'students' ? p.subjects : [], en = (r: Row, x: string) => (p.enrolOf.get(r.id) ?? []).find((y) => y.subject === x);
+  await saveXlsx(name, [...COLS[kind].map((c) => c.head), ...extra.flatMap((x) => [x, `Class type: ${x}`])], rows.map((r) => [...COLS[kind].map((c) => cell(c, r[c.key])), ...extra.flatMap((x) => { const e = en(r, x); return e ? [p.tutor.get(e.tutor_id)?.name ?? 'TUTOR NOT SET', e.class_type ?? ''] : ['NOT ENROLLED', '']; })]));
 }
 export async function saveXlsx(name: string, head: string[], rows: (string | number)[][]) {
   await writeXlsx([head.map((h) => ({ value: h, fontWeight: 'bold' as const })), ...rows.map((r) => r.map((v) => (v === '' ? null : typeof v === 'number' ? { value: v, type: Number } : { value: v, type: String })))] as any,
