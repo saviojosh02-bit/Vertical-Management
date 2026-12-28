@@ -42,7 +42,7 @@ function Pick() {
   const me = useMe(), list = mine(me);
   if (me.role !== 'admin' && list.length === 1) return <Navigate to={`/${list[0].id}/overview`} replace />;
   return <main className="pick"><div className="pick-top"><img src="/logo-navy.png" alt="Chapterone Academy" width="110" /><div className="bar">{me.role === 'admin' && <Link className="btn ghost" to="/admin">Setup</Link>}<button className="btn ghost" onClick={() => sb.auth.signOut()}>Sign out</button></div></div>
-    <h1>Choose a vertical</h1><div className="pick-grid">{list.map((x) => <Link key={x.id} to={`/${x.id}/overview`} className={'pick-card ' + x.id}><Logo v={x.id} /></Link>)}</div></main>;
+    <h1>Choose a vertical</h1><div className="pick-grid">{list.map((x) => <Link key={x.id} to={`/${x.id}/overview`} className={'pick-card ' + x.id}><span className="round big"><Logo v={x.id} /></span></Link>)}</div></main>;
 }
 const AdminOnly = () => (useMe().role === 'admin' ? <Outlet /> : <Navigate to="/" replace />);
 createRoot(document.getElementById('root')!).render(<BrowserRouter><Toaster /><Routes>

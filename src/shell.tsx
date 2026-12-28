@@ -9,6 +9,8 @@ import { queue } from './pages/reviews';
 
 /** Brand artwork, unaltered. Shown on white or the light shell only */
 export const Logo = ({ v }: { v: V }) => <img className={'vlogo ' + v} src={`/${v}.svg`} alt={vname(v)} />;
+/** The symbol from the logo in a circle, for places too small for the full logo */
+export const Mark = ({ v }: { v: V }) => <><span className={'round ' + v}><img src={`/${v}-mark.svg`} alt="" /></span><span className="vname"><b>{vname(v)}</b><small>{VERTICALS.find((x) => x.id === v)?.sub}</small></span></>;
 const MAIN = [['overview', 'Overview', Activity], ['admissions', 'New admissions', Inbox], ['demos', 'Demos', Presentation], ['reviews', 'Review system', ClipboardCheck], ['students', 'Master data', GraduationCap], ['tutors', 'Tutor database', Users], ['slots', 'Tutor slots', CalendarDays]] as const;
 const TOOLS = [['converter', 'Time converter', Clock3], ['bulk', 'Bulk update', FileUp]] as const;
 export type Counts = { fresh: number; result: number; follow: number; tasks: number; due: number };
@@ -26,8 +28,8 @@ export function Shell() {
   const notes: [number, string, string][] = n ? [[n.fresh, 'forms waiting for a demo', 'admissions'], [n.result, 'demos need a result', 'demos?tab=result'], [n.follow, 'parents to follow up', 'demos?tab=follow'], [n.tasks, 'new admissions with tasks', 'reviews?tab=new'], [n.due, 'classes to review', 'reviews']] : [], open = notes.filter((x) => x[0] > 0);
   const group = (name: string, items: readonly (readonly [string, string, any])[]) => <div className="navgroup"><button className="navhead" aria-expanded={!shut.includes(name)} onClick={() => setShut(shut.includes(name) ? shut.filter((x) => x !== name) : [...shut, name])}>{name}<ChevronDown size={14} /></button>{!shut.includes(name) && items.map(([k, l, I]) => <NavLink key={k} to={`/${v}/${k}`}><I size={17} />{l}{badge[k] > 0 && <em>{badge[k]}</em>}</NavLink>)}</div>;
   return <div className={'app ' + v}><aside className="side">
-    <div className="switcher" ref={sw.ref}><button aria-haspopup="true" aria-expanded={sw.on} onClick={() => sw.set(!sw.on)}><Logo v={v} />{list.length > 1 && <ChevronsUpDown size={16} />}</button>
-      {sw.on && list.length > 1 && <div className="menu">{list.map((x) => <button key={x.id} aria-current={x.id === v} onClick={() => { sw.set(false); nav(`/${x.id}/overview`); }}><Logo v={x.id} /></button>)}</div>}</div>
+    <div className="switcher" ref={sw.ref}><button aria-haspopup="true" aria-expanded={sw.on} onClick={() => sw.set(!sw.on)}><Mark v={v} />{list.length > 1 && <ChevronsUpDown size={16} />}</button>
+      {sw.on && list.length > 1 && <div className="menu">{list.map((x) => <button key={x.id} aria-current={x.id === v} onClick={() => { sw.set(false); nav(`/${x.id}/overview`); }}><Mark v={x.id} /></button>)}</div>}</div>
     <Finder key={v} />
     <nav aria-label="Pages">{group('Dashboard', MAIN)}{group('Tools', TOOLS)}</nav>
     <div className="side-end">{me.role === 'admin' && <><NavLink to={`/${v}/settings`}><Settings size={17} />Settings</NavLink><Link to="/admin"><SlidersHorizontal size={17} />Setup</Link></>}<div className="usercard"><span className="ava">{initials(me.name || me.email)}</span><span><b>{me.name || 'Signed in'}</b><small title={me.email}>{me.email}</small></span><button aria-label="Sign out" title="Sign out" onClick={() => sb.auth.signOut()}><LogOut size={16} /></button></div></div></aside>
