@@ -16,6 +16,8 @@ import { Students, Tutors } from './pages/people';
 import { Slots } from './pages/slots';
 import { Reviews } from './pages/reviews';
 import { Converter } from './pages/converter';
+import { Reports } from './pages/reports';
+import { SlotForm } from './pages/slotform';
 import { Bulk } from './pages/bulk';
 import { VSettings, Admin } from './pages/settings';
 
@@ -42,14 +44,14 @@ function Pick() {
   const me = useMe(), list = mine(me);
   if (me.role !== 'admin' && list.length === 1) return <Navigate to={`/${list[0].id}/overview`} replace />;
   return <main className="pick"><div className="pick-top"><img src="/logo-navy.png" alt="Chapterone Academy" width="110" /><div className="bar">{me.role === 'admin' && <Link className="btn ghost" to="/admin">Setup</Link>}<button className="btn ghost" onClick={() => sb.auth.signOut()}>Sign out</button></div></div>
-    <h1>Choose a vertical</h1><div className="pick-grid">{list.map((x) => <Link key={x.id} to={`/${x.id}/overview`} className={'pick-card ' + x.id}><span className="round big"><Logo v={x.id} /></span></Link>)}</div></main>;
+    <h1>Choose a vertical</h1><div className="pick-grid">{list.map((x) => <Link key={x.id} to={`/${x.id}/overview`} className={'pick-card ' + x.id}><span className="round big"><Logo v={x.id} /></span><span className="pick-name"><b>{x.name}</b><small>{x.sub}</small></span></Link>)}</div></main>;
 }
 const AdminOnly = () => (useMe().role === 'admin' ? <Outlet /> : <Navigate to="/" replace />);
 createRoot(document.getElementById('root')!).render(<BrowserRouter><Toaster /><Routes>
-  <Route path="/login" element={<Login />} /><Route path="/set-password" element={<SetPassword />} /><Route path="/tutor-form" element={<TutorForm />} />
+  <Route path="/login" element={<Login />} /><Route path="/set-password" element={<SetPassword />} /><Route path="/tutor-form" element={<TutorForm />} /><Route path="/slot-form" element={<SlotForm />} />
   <Route element={<Guard />}><Route path="/" element={<Pick />} />
     <Route element={<AdminOnly />}><Route path="/admin" element={<Admin />} /></Route>
     <Route path="/:v" element={<Shell />}><Route index element={<Navigate to="overview" replace />} /><Route path="overview" element={<Overview />} /><Route path="admissions" element={<Admissions />} /><Route path="admissions/:id" element={<Admission />} /><Route path="demos" element={<Demos />} />
-      <Route path="students" element={<Students />} /><Route path="tutors" element={<Tutors />} /><Route path="slots" element={<Slots />} /><Route path="reviews" element={<Reviews />} /><Route path="converter" element={<Converter />} /><Route path="bulk" element={<Bulk />} />
+      <Route path="students" element={<Students />} /><Route path="tutors" element={<Tutors />} /><Route path="slots" element={<Slots />} /><Route path="reports" element={<Reports />} /><Route path="reviews" element={<Reviews />} /><Route path="converter" element={<Converter />} /><Route path="bulk" element={<Bulk />} />
       <Route element={<AdminOnly />}><Route path="settings" element={<VSettings />} /></Route></Route></Route>
   <Route path="*" element={<Navigate to="/" replace />} /></Routes></BrowserRouter>);

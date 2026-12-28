@@ -56,10 +56,15 @@ export const loadPeople = async (v: V) => {
   const taken = new Map<string, Row[]>(); slots.forEach((s) => s.seated.length && taken.set(s.tutor_id, [...(taken.get(s.tutor_id) ?? []), s]));
   // An empty slot that falls inside a booked class cannot be given to anyone
   const busy = (s: Row, len: number) => (taken.get(s.tutor_id) ?? []).some((o) => o.id !== s.id && s.min < o.min + o.duration_min && o.min < s.min + len);
-  slots.forEach((s) => { s.show = s.seated.length ? (s.state === 'holiday' ? 'holiday' : s.seated.length < s.seats ? 'fill' : 'booked') : s.state === 'blocked' ? 'blocked' : busy(s, 15) ? 'busy' : 'open'; });
+  const away = (s: Row) => s.seated.every((x: Row) => ['holiday', 'paused'].includes(enrol.find((e) => e.student_id === x.student_id && e.subject === s.subject)?.class_state));
+  slots.forEach((s) => { s.show = s.seated.length ? (s.state === 'holiday' || away(s) ? 'holiday' : s.seated.length < s.seats ? 'fill' : 'booked') : s.state === 'blocked' ? 'blocked' : busy(s, 15) ? 'busy' : 'open'; });
+  // Half-hour calendars: a one-hour class also needs the next half hour to be free
+  const cells = new Map<string, Set<number>>(); slots.forEach((s) => s.state !== 'blocked' && cells.set(s.tutor_id, (cells.get(s.tutor_id) ?? new Set()).add(s.min)));
+  const halves = new Set([...cells].filter(([, c]) => [...c].some((m) => c.has(m + 30))).map(([t]) => t));
+  const fits = (s: Row, len: number) => { if (busy(s, len)) return false; if (halves.has(s.tutor_id)) for (let m = 30; m < len; m += 30) if (!cells.get(s.tutor_id)!.has(s.min + m)) return false; return true; };
   const slotsOf = new Map<string, Row[]>(); slots.forEach((s) => s.seated.forEach((x: Row) => slotsOf.set(x.student_id, [...(slotsOf.get(x.student_id) ?? []), s])));
   const enrolOf = new Map<string, Row[]>(); enrol.forEach((e) => enrolOf.set(e.student_id, [...(enrolOf.get(e.student_id) ?? []), e]));
-  return { tutors, students, slots, tutor, student, busy, slotsOf, enrolOf, subjects: subs.filter((x) => x.active).map((x) => x.name as string), subjectRows: subs };
+  return { tutors, students, slots, tutor, student, busy, fits, slotsOf, enrolOf, subjects: subs.filter((x) => x.active).map((x) => x.name as string), subjectRows: subs };
 };
 export type People = Awaited<ReturnType<typeof loadPeople>>;
-export const SHOW: Record<string, string> = { open: 'Available', booked: 'Booked', fill: 'Students to be filled', holiday: 'Student on holiday', blocked: 'Blocked', busy: 'In class' };
+export const SHOW: Record<string, string> = { open: 'Available', booked: 'Booked', fill: 'Students to be filled', holiday: 'On holiday or paused', blocked: 'Blocked', busy: 'In class' };
