@@ -19,4 +19,6 @@ await sql`update artico.admissions set stage='converted', converted_at=now(), bi
 const [e] = await sql`select stage, student_id, converted_at from artico.admissions`; t('enrolled form joins its student', e.stage === 'converted' && !!e.student_id && !!e.converted_at, e);
 await sql`update clefverse.admissions set stage='finance'`; const dup = await sql`select clefverse.book_demo(id, gen_random_uuid(), current_date, 'Drum', 60) from clefverse.admissions`.catch((x) => x.message); t('no demo after enrolment', /already converted/.test(dup), dup);
 const st = await sql`update pitone.admissions set stage='anything'`.catch((x) => x.message); t('only the ten stages', /admissions_stage_check/.test(st), st);
+const [w] = await sql`update pitone.admissions set stage='scenario' where student_name='Late' returning stage_at, enrolled_on`; t('stage date moves with the stage', Math.abs(w.stage_at - Date.now()) < 5000 && !w.enrolled_on, w);
+const [g] = await sql`update pitone.admissions set stage='converted', converted_at='2026-12-20T20:00:00Z' where student_name='Late' returning enrolled_on::text`; t('enrolled date in India time', g.enrolled_on === '2026-12-21', g);
 console.log(bad ? 'BAD' : 'ALL GOOD'); await sql.end();

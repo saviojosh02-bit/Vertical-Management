@@ -1,8 +1,8 @@
 import type { Field } from '../ui';
 export const T_STATUS: [string, string][] = [['active', 'Active'], ['on_leave', 'On leave'], ['inactive', 'Inactive']];
 export const S_STATUS: [string, string][] = [['active', 'Active'], ['on_hold', 'On hold'], ['inactive', 'Inactive']];
-export const STAGES: [string, string][] = [['inquiry', 'New Inquiry'], ['new', 'Form Filled'], ['demo_booked', 'Demo Schedule'], ['later_demo', 'Later Demo Schedule'], ['demo_done', 'Demo Completed'], ['scenario', 'Scenario Situations'], ['no_response', 'No Response'], ['converted', 'Enrolled'], ['finance', 'Convert to Finance'], ['not_joining', 'Not Continuing']];
-export const enrolled = (a: any) => a?.stage === 'converted' || a?.stage === 'finance';
+export const STAGES: [string, string][] = [['inquiry', 'New Inquiry'], ['new', 'Form Filled'], ['demo_booked', 'Demo Schedule'], ['later_demo', 'Later Demo Schedule'], ['demo_done', 'Demo Completed'], ['scenario', 'Scenario Situations'], ['no_response', 'No Response'], ['finance', 'Convert to Finance'], ['converted', 'Enrolled'], ['not_joining', 'Not Continuing']];
+export const enrolled = (a: any) => a?.stage === 'converted';
 /** Stages where someone may still need to call the parent on a chosen date */
 export const WAITING = ['demo_done', 'later_demo', 'no_response', 'scenario'];
 export const toFollow = (a: any) => a.stage === 'demo_done' || (WAITING.includes(a.stage) && !!a.follow_up_date);

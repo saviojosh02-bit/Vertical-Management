@@ -16,3 +16,5 @@ insert into artico.admissions(student_name,parent_name,country,timezone,subject,
 insert into artico.admissions(student_name,parent_name,country,phone_father,source,subject,received_at) values ('Ella','Parent of Ella','United Kingdom','+44 70000000 11','zoho_form','Pencil Drawing & Sketching',now()-interval '5 days'),('Kiran Das','Asha Das','Ireland','353899999999','zoho_form','Painting (Watercolour, Oil Painting)',now()-interval '1 day');
 
 update artico.admissions set stage = (array['scenario','no_response','later_demo','finance','inquiry'])[1 + (abs(hashtext(student_name)) % 5)] where stage = 'not_joining' and abs(hashtext(student_name)) % 3 > 0;
+
+update artico.admissions set stage_at = received_at + interval '4 days', enrolled_on = case when enrolled_on is not null then (received_at + interval '6 days')::date end where stage <> 'new' and received_at < now() - interval '6 days';
