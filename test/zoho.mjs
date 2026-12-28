@@ -14,4 +14,9 @@ await send('pitone', { ...base, Country: 'Canada', Provinces_Territories: 'Ontar
 t('test button adds nobody', (await send('pitone', { ...base, Student_Name: 'This is a test submission', Added_Time: '10.00 AM' })).test && (await sql`select 1 from pitone.admissions`).length === 1);
 const f = await send('pitone', { ...base, Student_Name: 'Late', Added_Time: '31-Dec-2099 10:00:00' }); const [l] = await sql`select received_at from pitone.admissions where student_name='Late'`; t('future time not trusted', Math.abs(l.received_at - Date.now()) < 60000, l);
 t('only its own vertical', (await sql`select 1 from artico.admissions`).length === 1 && (await sql`select 1 from clefverse.admissions`).length === 1);
+// Enrolled in Bigin before master data exists, then linked when the student is uploaded
+await sql`update artico.admissions set stage='converted', converted_at=now(), bigin_stage='Enrolled'`; await sql`insert into artico.students(name,phone_father,status) values ('Test Kid B','0400 000 222','active')`; await sql`select artico.link_enrolled()`;
+const [e] = await sql`select stage, student_id, converted_at from artico.admissions`; t('enrolled form joins its student', e.stage === 'converted' && !!e.student_id && !!e.converted_at, e);
+await sql`update clefverse.admissions set stage='finance'`; const dup = await sql`select clefverse.book_demo(id, gen_random_uuid(), current_date, 'Drum', 60) from clefverse.admissions`.catch((x) => x.message); t('no demo after enrolment', /already converted/.test(dup), dup);
+const st = await sql`update pitone.admissions set stage='anything'`.catch((x) => x.message); t('only the ten stages', /admissions_stage_check/.test(st), st);
 console.log(bad ? 'BAD' : 'ALL GOOD'); await sql.end();

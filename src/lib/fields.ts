@@ -1,7 +1,11 @@
 import type { Field } from '../ui';
 export const T_STATUS: [string, string][] = [['active', 'Active'], ['on_leave', 'On leave'], ['inactive', 'Inactive']];
 export const S_STATUS: [string, string][] = [['active', 'Active'], ['on_hold', 'On hold'], ['inactive', 'Inactive']];
-export const STAGES: [string, string][] = [['new', 'New'], ['demo_booked', 'Demo booked'], ['demo_done', 'Follow up'], ['converted', 'Converted'], ['not_joining', 'Not joining']];
+export const STAGES: [string, string][] = [['inquiry', 'New Inquiry'], ['new', 'Form Filled'], ['demo_booked', 'Demo Schedule'], ['later_demo', 'Later Demo Schedule'], ['demo_done', 'Demo Completed'], ['scenario', 'Scenario Situations'], ['no_response', 'No Response'], ['converted', 'Enrolled'], ['finance', 'Convert to Finance'], ['not_joining', 'Not Continuing']];
+export const enrolled = (a: any) => a?.stage === 'converted' || a?.stage === 'finance';
+/** Stages where someone may still need to call the parent on a chosen date */
+export const WAITING = ['demo_done', 'later_demo', 'no_response', 'scenario'];
+export const toFollow = (a: any) => a.stage === 'demo_done' || (WAITING.includes(a.stage) && !!a.follow_up_date);
 export const D_STATUS: [string, string][] = [['booked', 'Booked'], ['completed', 'Completed'], ['no_show', 'Did not attend'], ['moved', 'Moved'], ['cancelled', 'Cancelled']];
 export const C_STATUS: [string, string][] = [['scheduled', 'Not reviewed'], ['conducted', 'Conducted'], ['not_conducted', 'Not conducted'], ['rescheduled', 'Rescheduled'], ['cancelled', 'Cancelled']];
 export const HW: [string, string][] = [['none', 'No homework'], ['given', 'Given'], ['submitted', 'Submitted'], ['checked', 'Checked']];
