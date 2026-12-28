@@ -6,7 +6,7 @@ export function TutorForm() {
   const [token] = useState(() => location.hash.slice(1)), [info, setInfo] = useState<Row | null>(null), [r, setR] = useState<Row>({}), [subs, setSubs] = useState<string[]>([]), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [done, setDone] = useState(false);
   useEffect(() => { document.title = 'Tutor details form'; server('tutor_form_info', { token }).then((x) => { setInfo(x); setR({ name: x.name }); setSubs(x.chosen); }, (e) => setErr(e.message)); }, [token]);
   const go = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setErr(''); try { await server('tutor_form_submit', { token, data: { ...r, subjects: subs } }); setDone(true); scrollTo(0, 0); } catch (x: any) { setErr(x.message); } setBusy(false); };
-  return <main className="main solo form-page"><img src="/logo-navy.png" alt="Chapterone Academy" width="110" />
+  return <main className="main solo form-page"><div className="form-logos"><img src="/logo-navy.png" alt="Chapterone Academy" width="110" />{info && <img className={'vlogo ' + info.vertical} src={`/${info.vertical}.svg`} alt={vname(info.vertical)} />}</div>
     {done ? <section className="card"><h1>Thank you, {r.name}</h1><p>Your details are saved. You can close this page.</p></section> : !info ? <section className="card">{err ? <div className="note bad">{err}</div> : <p className="muted">Checking your link…</p>}</section> :
       <section className="card"><h1>Tutor details, {vname(info.vertical)}</h1><p className="muted">Only Chapterone Academy admins can see your ID and bank details.</p><form className="form" onSubmit={go} noValidate>
         <div className="field full"><label>What do you teach? *</label><Pick value={subs} set={setSubs} options={info.subjects} /></div>

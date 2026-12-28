@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeftRight, Bell, CalendarDays, ChevronDown, ChevronsUpDown, ClipboardCheck, Clock3, FileUp, GraduationCap, Inbox, LogOut, Music, Palette, Plus, Presentation, Code2, Search, Settings, SlidersHorizontal, Users } from 'lucide-react';
-import { Row, VERTICALS, all, db, ok, sb, useLoad, vname } from './lib/db';
+import { Activity, ArrowLeftRight, Bell, CalendarDays, ChevronDown, ChevronsUpDown, ClipboardCheck, Clock3, FileUp, GraduationCap, Inbox, LogOut, Plus, Presentation, Search, Settings, SlidersHorizontal, Users } from 'lucide-react';
+import { type V, Row, VERTICALS, all, db, ok, sb, useLoad, vname } from './lib/db';
 import { mine, useMe, useV } from './main';
 import { addDays, IST, today, zonedToUtc } from './lib/time';
 import { STAGES, label } from './lib/fields';
 import { queue } from './pages/reviews';
 
-export const VICON = { artico: Palette, clefverse: Music, pitone: Code2 };
+/** Brand artwork, unaltered. Shown on white or the light shell only */
+export const Logo = ({ v }: { v: V }) => <img className={'vlogo ' + v} src={`/${v}.svg`} alt={vname(v)} />;
 const MAIN = [['overview', 'Overview', Activity], ['admissions', 'New admissions', Inbox], ['demos', 'Demos', Presentation], ['reviews', 'Review system', ClipboardCheck], ['students', 'Master data', GraduationCap], ['tutors', 'Tutor database', Users], ['slots', 'Tutor slots', CalendarDays]] as const;
 const TOOLS = [['converter', 'Time converter', Clock3], ['bulk', 'Bulk update', FileUp]] as const;
 export type Counts = { fresh: number; result: number; follow: number; tasks: number; due: number };
@@ -21,12 +22,12 @@ export function Shell() {
     return { fresh: adm.filter((a) => a.stage === 'new').length, follow: adm.filter((a) => a.stage === 'demo_done' && (a.follow_up_date ?? '') <= today()).length, result: dem.length, due: due.length, tasks: new Set(tasks.map((t) => t.student_id)).size }; }, [v, loc.pathname, allowed]);
   useEffect(() => { document.title = `${title}, ${vname(v)}`; }, [v, title]);
   if (!allowed) return <Navigate to="/" replace />;
-  const Icon = VICON[v], badge: Record<string, number> = { admissions: n?.fresh ?? 0, demos: (n?.result ?? 0) + (n?.follow ?? 0), reviews: (n?.due ?? 0) + (n?.tasks ?? 0) };
+  const badge: Record<string, number> = { admissions: n?.fresh ?? 0, demos: (n?.result ?? 0) + (n?.follow ?? 0), reviews: (n?.due ?? 0) + (n?.tasks ?? 0) };
   const notes: [number, string, string][] = n ? [[n.fresh, 'forms waiting for a demo', 'admissions'], [n.result, 'demos need a result', 'demos?tab=result'], [n.follow, 'parents to follow up', 'demos?tab=follow'], [n.tasks, 'new admissions with tasks', 'reviews?tab=new'], [n.due, 'classes to review', 'reviews']] : [], open = notes.filter((x) => x[0] > 0);
   const group = (name: string, items: readonly (readonly [string, string, any])[]) => <div className="navgroup"><button className="navhead" aria-expanded={!shut.includes(name)} onClick={() => setShut(shut.includes(name) ? shut.filter((x) => x !== name) : [...shut, name])}>{name}<ChevronDown size={14} /></button>{!shut.includes(name) && items.map(([k, l, I]) => <NavLink key={k} to={`/${v}/${k}`}><I size={17} />{l}{badge[k] > 0 && <em>{badge[k]}</em>}</NavLink>)}</div>;
   return <div className={'app ' + v}><aside className="side">
-    <div className="switcher" ref={sw.ref}><button aria-haspopup="true" aria-expanded={sw.on} onClick={() => sw.set(!sw.on)}><span className="vicon"><Icon size={19} /></span><span><b>{vname(v)}</b><small>{VERTICALS.find((x) => x.id === v)?.sub}</small></span>{list.length > 1 && <ChevronsUpDown size={16} />}</button>
-      {sw.on && list.length > 1 && <div className="menu">{list.map((x) => { const I = VICON[x.id]; return <button key={x.id} className={x.id} onClick={() => { sw.set(false); nav(`/${x.id}/overview`); }}><span className="vicon"><I size={16} /></span>{x.name}</button>; })}</div>}</div>
+    <div className="switcher" ref={sw.ref}><button aria-haspopup="true" aria-expanded={sw.on} onClick={() => sw.set(!sw.on)}><Logo v={v} />{list.length > 1 && <ChevronsUpDown size={16} />}</button>
+      {sw.on && list.length > 1 && <div className="menu">{list.map((x) => <button key={x.id} aria-current={x.id === v} onClick={() => { sw.set(false); nav(`/${x.id}/overview`); }}><Logo v={x.id} /></button>)}</div>}</div>
     <Finder key={v} />
     <nav aria-label="Pages">{group('Dashboard', MAIN)}{group('Tools', TOOLS)}</nav>
     <div className="side-end">{me.role === 'admin' && <><NavLink to={`/${v}/settings`}><Settings size={17} />Settings</NavLink><Link to="/admin"><SlidersHorizontal size={17} />Setup</Link></>}<div className="usercard"><span className="ava">{initials(me.name || me.email)}</span><span><b>{me.name || 'Signed in'}</b><small title={me.email}>{me.email}</small></span><button aria-label="Sign out" title="Sign out" onClick={() => sb.auth.signOut()}><LogOut size={16} /></button></div></div></aside>
