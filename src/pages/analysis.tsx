@@ -3,7 +3,7 @@ import { today } from '../lib/time';
 import { shortSubject } from '../lib/message';
 import { STAGES } from '../lib/fields';
 import type { Row } from '../lib/db';
-import { type Period, PeriodPick, before, formDay, inside, monthName, nameOf, thisMonth } from '../period';
+import { type Period, PeriodPick, before, formDay, fyMonths, inside, monthName, nameOf, thisMonth } from '../period';
 import { type Pipe, Months, joined, monthOf } from './pipeline';
 import { Num, useShow } from './card';
 
@@ -19,8 +19,8 @@ export const people = (l: DemoLine[]) => [...new Map(l.map((x) => [x.a.id, x.a])
 export function Analysis({ d, pick }: { d: Pipe; pick: (p: Period) => void }) {
   const show = useShow(), [p, setP] = useState<Period>(thisMonth()), T = today(), days = d.adm.map(formDay), n = nameOf(p), prev = before(p);
   const rows = d.adm.filter((a) => inside(p, formDay(a))), enr = d.adm.filter((a) => inside(p, a.enrolled_on)), from = rows.filter(joined), old = prev ? d.adm.filter((a) => inside(prev, formDay(a))) : [], diff = rows.length - old.length, demos = demoLines(d).filter((x) => inside(p, x.on)), done = demos.filter((x) => x.status === 'completed');
-  // Twelve months, or the whole chosen year
-  const end = p.kind === 'year' ? `${p.v}-12` : T.slice(0, 7), list = Array.from({ length: 12 }, (_, i) => { const x = new Date(end + '-01T00:00:00Z'); x.setUTCMonth(x.getUTCMonth() - 11 + i); return x.toISOString().slice(0, 7); }).filter((m) => m <= T.slice(0, 7)), F = (m: string) => d.adm.filter((a) => monthOf(a) === m), J = (m: string) => d.adm.filter((a) => a.enrolled_on?.slice(0, 7) === m), max = Math.max(1, ...list.flatMap((m) => [F(m).length, J(m).length]));
+  // The months of the chosen financial year, or the last twelve months
+  const list = p.kind === 'all' ? Array.from({ length: 12 }, (_, i) => { const x = new Date(T.slice(0, 7) + '-01T00:00:00Z'); x.setUTCMonth(x.getUTCMonth() - 11 + i); return x.toISOString().slice(0, 7); }) : fyMonths(p), F = (m: string) => d.adm.filter((a) => monthOf(a) === m), J = (m: string) => d.adm.filter((a) => a.enrolled_on?.slice(0, 7) === m), max = Math.max(1, ...list.flatMap((m) => [F(m).length, J(m).length]));
   const M = p.kind === 'month' ? p.v : '', len = M ? (M === T.slice(0, 7) ? +T.slice(8) : new Date(Date.UTC(+M.slice(0, 4), +M.slice(5), 0)).getUTCDate()) : 0, daily = Array.from({ length: len }, (_, i) => rows.filter((a) => +formDay(a).slice(8) === i + 1)), dmax = Math.max(1, ...daily.map((x) => x.length));
   const group = <X,>(l: X[], f: (a: X) => string) => { const g = new Map<string, X[]>(); for (const a of l) g.set(f(a), [...(g.get(f(a)) ?? []), a]); return [...g].sort((a, b) => b[1].length - a[1].length); };
   const facts: [string, any, string, Row[]][] = [['Forms filled', rows.length, `Forms filled, ${n}`, rows], ...(prev ? [[`Compared with ${nameOf(prev)}`, diff > 0 ? `${diff} more` : diff < 0 ? `${-diff} fewer` : 'Same', `Forms filled, ${nameOf(prev)}`, old] as [string, any, string, Row[]]] : []), ['Demos completed', done.length, `Demos completed, ${n}`, people(done)], ['Enrolled from these forms', `${from.length} of ${rows.length}`, `Enrolled from these forms, ${n}`, from], ['Total enrolments', enr.length, `Total enrolments, ${n}`, enr]];

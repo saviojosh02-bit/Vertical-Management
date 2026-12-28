@@ -1,5 +1,5 @@
 // Local stand-in for Supabase's auth + gateway, in front of a real Postgres and PostgREST. Test use only.
-import http from 'node:http'; import crypto from 'node:crypto'; import postgres from 'postgres'; import { handle } from '../functions/portal/core.ts';
+import http from 'node:http'; import crypto from 'node:crypto'; import postgres from 'postgres'; import { handle } from '../functions/portal/core.ts'; import { handle as slots } from '../functions/slots/core.ts';
 const S = 'local-test-secret-local-test-secret-xx', PORT = 5599; const sql = postgres('postgres://postgres@localhost:5544/postgres');
 const b = (x: any) => Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)).toString('base64url');
 const jwt = (c: any) => { const h = b({ alg: 'HS256', typ: 'JWT' }) + '.' + b({ exp: Math.floor(Date.now() / 1000) + 3600, ...c }); return h + '.' + crypto.createHmac('sha256', S).update(h).digest('base64url'); };
@@ -19,6 +19,7 @@ http.createServer(async (q, r) => { const chunks: any[] = []; for await (const c
   try {
     if (u.pathname.startsWith('/rest/v1')) { const h: any = {}; for (const k of ['content-type', 'prefer', 'content-profile', 'accept-profile', 'range', 'range-unit', 'accept']) if (q.headers[k]) h[k] = q.headers[k]; if (tok.split('.').length === 3) h.authorization = 'Bearer ' + tok; const x = await fetch('http://localhost:5598' + u.pathname.slice(8) + u.search, { method: q.method, headers: h, body: body.length ? body : undefined }); r.writeHead(x.status, { ...H, 'content-type': x.headers.get('content-type') ?? 'application/json' }); return r.end(Buffer.from(await x.arrayBuffer())); }
     if (u.pathname === '/functions/v1/portal') { const x = await handle(new Request('http://x' + q.url, { method: 'POST', headers: q.headers as any, body }), { sql, url: `http://localhost:${PORT}`, anon: 'anon', service: 'service', fetch: fake }); return send(x.status, await x.json()); }
+    if (u.pathname === '/functions/v1/slots') { const x = await slots(new Request('http://x' + q.url, { method: 'POST', headers: q.headers as any, body }), { sql, url: `http://localhost:${PORT}`, anon: 'anon', fetch: fake }); return send(x.status, await x.json()); }
     if (u.pathname === '/auth/v1/user') { const id = sub(tok); return id ? send(200, await user(id)) : send(401, {}); }
     if (u.pathname === '/auth/v1/admin/users' && tok === 'service') { const j = JSON.parse(body.toString()); const [n] = await sql`insert into auth.users(email,pw) values(${j.email},${j.password}) returning id`; return send(200, await user(n.id)); }
     if (u.pathname.startsWith('/auth/v1/admin/users/') && tok === 'service') { await sql`update auth.users set pw=${JSON.parse(body.toString()).password} where id=${u.pathname.split('/').pop()!}`; return send(200, {}); }

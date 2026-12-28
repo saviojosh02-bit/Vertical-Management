@@ -43,7 +43,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: any[]) {
 }
 export async function server(action: string, body: Row = {}): Promise<any> {
   const { data } = await sb.auth.getSession();
-  const r = await fetch(`${URL_}/functions/v1/portal`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY, authorization: `Bearer ${data.session?.access_token ?? KEY}` }, body: JSON.stringify({ action, ...body }) });
+  const r = await fetch(`${URL_}/functions/v1/${action.startsWith('slot_') ? 'slots' : 'portal'}`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY, authorization: `Bearer ${data.session?.access_token ?? KEY}` }, body: JSON.stringify({ action, ...body }) });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? 'The server did not answer. Try again.'); return j;
 }
 export const loadPeople = async (v: V) => {

@@ -2,7 +2,7 @@ import { ReactNode, createContext, useContext, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Row, db, ok, useLoad } from '../lib/db';
 import { Drawer, RecordForm, State, Sure, Tabs, Tag, attempt } from '../ui';
-import { useMe, useV } from '../main';
+import { useV } from '../main';
 import { IST, addDays, dateIn, niceDate, timeIn, time24, today, zonedToUtc } from '../lib/time';
 import { D_STATUS, NEEDS_REASON, REASONS, STAGES, admissionFields, enrolled, label, phoneOf } from '../lib/fields';
 import { shortSubject } from '../lib/message';
@@ -65,11 +65,10 @@ export function DemoRecord({ a, m, tutors, done, onClose }: { a: Row; m: Row; tu
 /** Admins only. Deletes the form with its notes, demos and history. A student already in the master database stays there */
 export const DeleteForm = ({ a, done }: { a: Row; done: () => Promise<void> }) => { const v = useV(); return <Sure label="Delete" sure={`Delete ${a.student_name}?`} onYes={() => attempt(async () => { await ok(db(v).from('admissions').delete().eq('id', a.id)); await done(); }, `${a.student_name} deleted`)} />; };
 
-/** Notes, timeline and details of a card without leaving the board */
-export function QuickCard({ a, tab = 'notes', subjects, reload, onClose }: { a: Row; tab?: 'notes' | 'time' | 'edit'; subjects: string[]; reload: () => Promise<void>; onClose: () => void }) {
-  const v = useV(), me = useMe(), nav = useNavigate(), [t, setT] = useState(tab);
-  return <Drawer title={a.student_name} onClose={onClose}><div className="card-head"><Tabs value={t} set={setT} items={[['notes', 'Notes'], ['time', 'Timeline'], ['edit', 'Edit']]} /><button className="btn ghost sm" onClick={() => nav(`/${v}/admissions/${a.id}`)}>Open full page</button></div>
-    {t === 'notes' ? <Notes a={a} changed={reload} /> : t === 'time' ? <Timeline a={a} changed={reload} /> : <><EditForm a={a} subjects={subjects} done={async () => { await reload(); onClose(); }} />{me.role === 'admin' && <div className="danger-zone"><DeleteForm a={a} done={async () => { onClose(); await reload(); }} /></div>}</>}</Drawer>;
+/** Notes and timeline of a card without leaving the board */
+export function QuickCard({ a, reload, onClose }: { a: Row; reload: () => Promise<void>; onClose: () => void }) {
+  const v = useV(), nav = useNavigate(), [t, setT] = useState<'notes' | 'time'>('notes');
+  return <Drawer title={a.student_name} onClose={onClose}><div className="card-head"><Tabs value={t} set={setT} items={[['notes', 'Notes'], ['time', 'Timeline']]} /><button className="btn ghost sm" onClick={() => nav(`/${v}/admissions/${a.id}`)}>Open full page</button></div>{t === 'notes' ? <Notes a={a} changed={reload} /> : <Timeline a={a} changed={reload} />}</Drawer>;
 }
 export const EditForm = ({ a, subjects, done }: { a: Row; subjects: string[]; done: () => Promise<void> }) => { const v = useV(); return <RecordForm fields={[...admissionFields(subjects), ...(a.stage === 'not_joining' ? [{ key: 'lost_on', label: 'Not continuing since', type: 'date' as const, required: true }, { key: 'lost_reason', label: 'Reason', list: REASONS.not_joining, required: true }] : []), ...(enrolled(a) ? [{ key: 'enrolled_on', label: 'Enrolled on', type: 'date' as const }] : [])]} initial={a} onSave={async (r) => { await ok(db(v).from('admissions').update(r).eq('id', a.id)); await done(); }} />; };
 
@@ -78,7 +77,7 @@ type Shown = { title: string; rows: Row[]; line?: (a: Row) => ReactNode };
 const Ctx = createContext<(s: Shown) => void>(() => {}); export const useShow = () => useContext(Ctx);
 export function ShowRows({ children }: { children: ReactNode }) {
   const v = useV(), nav = useNavigate(), [s, set] = useState<Shown | null>(null);
-  return <Ctx.Provider value={set}>{children}{s && <Drawer wide title={`${s.title} (${s.rows.length})`} onClose={() => set(null)}>{!s.rows.length ? <p className="muted">Nobody here.</p> : <div className="scroll"><table><thead><tr><th>Student</th><th>Subject</th><th>Country</th><th>Form filled</th><th>Stage</th></tr></thead><tbody>{s.rows.map((a) => <tr key={a.id} className="click" onClick={() => nav(`/${v}/admissions/${a.id}`)}><td><button className="link strong">{a.student_name}</button><small className="muted">{phoneOf(a)}</small></td><td>{subjectsOf(a).map(shortSubject).join(', ')}</td><td>{a.country}</td><td>{niceDate(day(a.received_at))}</td><td><Tag k={a.stage}>{label(STAGES, a.stage)}</Tag><small className="muted">{s.line ? s.line(a) : a.stage === 'converted' && a.enrolled_on ? niceDate(a.enrolled_on) : a.reason ?? a.lost_reason}</small></td></tr>)}</tbody></table></div>}</Drawer>}</Ctx.Provider>;
+  return <Ctx.Provider value={set}>{children}{s && <Drawer wide title={`${s.title} (${s.rows.length})`} onClose={() => set(null)}>{!s.rows.length ? <p className="muted">Nobody here.</p> : <div className="scroll"><table><thead><tr><th>Student</th><th>Subject</th><th>Country</th><th>Created</th><th>Stage</th></tr></thead><tbody>{s.rows.map((a) => <tr key={a.id} className="click" onClick={() => nav(`/${v}/admissions/${a.id}`)}><td><button className="link strong">{a.student_name}</button><small className="muted">{phoneOf(a)}</small></td><td>{subjectsOf(a).map(shortSubject).join(', ')}</td><td>{a.country}</td><td>{niceDate(day(a.received_at))}</td><td><Tag k={a.stage}>{label(STAGES, a.stage)}</Tag><small className="muted">{s.line ? s.line(a) : a.stage === 'converted' && a.enrolled_on ? niceDate(a.enrolled_on) : a.reason ?? a.lost_reason}</small></td></tr>)}</tbody></table></div>}</Drawer>}</Ctx.Provider>;
 }
 /** A number that opens its list */
 export function Num({ title, rows, line, children }: Shown & { children?: ReactNode }) { const show = useShow(); return <button className="numlink" title={`Show ${title.toLowerCase()}`} disabled={!rows.length} onClick={() => show({ title, rows, line })}>{children ?? rows.length}</button>; }

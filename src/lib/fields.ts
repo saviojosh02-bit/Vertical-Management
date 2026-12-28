@@ -2,7 +2,7 @@ import type { Field } from '../ui';
 export const T_STATUS: [string, string][] = [['active', 'Active'], ['on_leave', 'On leave'], ['inactive', 'Inactive']];
 export const S_STATUS: [string, string][] = [['active', 'Active'], ['on_hold', 'On hold'], ['inactive', 'Inactive']];
 export const STAGES: [string, string][] = [['inquiry', 'New Inquiry'], ['new', 'Form Filled'], ['demo_booked', 'Demo Schedule'], ['later_demo', 'Later Demo Schedule'], ['demo_done', 'Demo Completed'], ['scenario', 'Scenario Situations'], ['no_response', 'No Response'], ['finance', 'Convert to Finance'], ['converted', 'Enrolled'], ['not_joining', 'Not Continuing']];
-export const C_STATE: [string, string][] = [['continuing', 'Continuing'], ['holiday', 'Student on holiday'], ['paused', 'Classes paused'], ['stopped', 'Not continuing']];
+export const C_STATE: [string, string][] = [['continuing', 'Active'], ['holiday', 'Student on holiday'], ['paused', 'Class paused'], ['stopped', 'Not active']];
 /** Why a student is still in this stage, or why they left */
 export const REASONS: Record<string, string[]> = {
   '': ['Parent did not pick up', 'Parent asked for more time', 'No tutor free at their time', 'Waiting for their preferred time', 'Course not available now', 'Fees being discussed', 'Student is travelling', 'Exams at school'],
