@@ -3,7 +3,7 @@ create function app.stage_dates() returns trigger language plpgsql set search_pa
 begin
   if tg_op = 'INSERT' then new.stage_at := coalesce(new.stage_at, new.received_at);
   elsif new.stage <> old.stage and new.stage_at is not distinct from old.stage_at then new.stage_at := now(); end if;
-  if new.stage = 'converted' and new.converted_at is not null and new.enrolled_on is null then new.enrolled_on := (new.converted_at at time zone 'Asia/Kolkata')::date; end if;
+  if new.stage = 'converted' and (tg_op = 'INSERT' or old.stage <> 'converted') and new.converted_at is not null and new.enrolled_on is null then new.enrolled_on := (new.converted_at at time zone 'Asia/Kolkata')::date; end if;
   return new;
 end $$;
 revoke all on function app.stage_dates() from public, anon, authenticated;
