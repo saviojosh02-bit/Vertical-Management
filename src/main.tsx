@@ -1,5 +1,7 @@
 import '@fontsource/open-sans/400.css'; import '@fontsource/open-sans/600.css'; import '@fontsource/open-sans/700.css';
+import '@fontsource-variable/anek-latin/standard.css';
 import './style.css';
+import './timetable.css';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useParams } from 'react-router-dom';
@@ -42,15 +44,16 @@ function Pick() {
   return <main className="pick"><div className="pick-top"><img src="/logo-navy.png" alt="Chapterone Academy" width="110" /><div className="bar">{me.role === 'admin' && <Link className="btn ghost" to="/admin">Setup</Link>}<button className="btn ghost" onClick={() => sb.auth.signOut()}>Sign out</button></div></div>
     <h1>Choose a vertical</h1><div className="pick-grid">{list.map((x) => <Link key={x.id} to={`/${x.id}/overview`} className={'pick-card ' + x.id}><strong>{x.name}</strong><span>{x.sub}</span></Link>)}</div></main>;
 }
-const NAV: [string, string][] = [['overview', 'Overview'], ['admissions', 'New admissions'], ['demos', 'Demos'], ['reviews', 'Review system'], ['students', 'Master data'], ['tutors', 'Tutor database'], ['slots', 'Tutor slots'], ['converter', 'Time converter'], ['bulk', 'Bulk update']];
+const NAV: [string, string][] = [['overview', 'Today'], ['admissions', 'New admissions'], ['demos', 'Demos'], ['reviews', 'Review system'], ['students', 'Master data'], ['tutors', 'Tutor database'], ['slots', 'Tutor slots'], ['converter', 'Time converter'], ['bulk', 'Bulk update']];
 function Shell() {
   const v = useV(), me = useMe(), nav = useNavigate(), list = mine(me);
   useEffect(() => { document.title = `${vname(v)} · Chapterone Portal`; }, [v]);
   if (!list.some((x) => x.id === v)) return <Navigate to="/" replace />;
-  return <div className="frame"><aside className="side"><Link to="/"><img src="/logo-navy.png" alt="Chapterone Academy, choose a vertical" width="104" /></Link>
-    <label className={'switch ' + v}><span className="sr">Vertical</span><select value={v} onChange={(e) => nav(`/${e.target.value}/overview`)}>{list.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-    <nav>{NAV.map(([k, l]) => <NavLink key={k} to={`/${v}/${k}`}>{l}</NavLink>)}{me.role === 'admin' && <><NavLink to={`/${v}/settings`}>Settings</NavLink><Link to="/admin">Setup</Link></>}</nav>
-    <div className="who"><span title={me.email}>{me.name || me.email}</span><button onClick={() => sb.auth.signOut()}>Sign out</button></div></aside>
+  const link = ([k, l]: [string, string]) => <NavLink key={k} to={`/${v}/${k}`}>{l}</NavLink>;
+  return <div className={'desk ' + v}><header className="mast"><div className="mast-top"><Link to="/" className="mark"><img src="/logo-white.png" alt="Chapterone Academy, choose a vertical" width="74" /></Link>
+      <div className="verts" role="group" aria-label="Vertical">{list.map((x) => <Link key={x.id} to={`/${x.id}/overview`} className={x.id === v ? 'on' : ''} aria-current={x.id === v ? 'true' : undefined}>{x.name}</Link>)}</div>
+      <div className="mast-end">{me.role === 'admin' && <><NavLink to={`/${v}/settings`}>Settings</NavLink><Link to="/admin">Setup</Link></>}<span title={me.email}>{me.name || me.email}</span><button onClick={() => sb.auth.signOut()}>Sign out</button></div></div>
+    <nav className="work" aria-label="Pages">{NAV.slice(0, 4).map(link)}<i aria-hidden="true" />{NAV.slice(4, 7).map(link)}<i aria-hidden="true" />{NAV.slice(7).map(link)}</nav></header>
     <main className="main" key={v}><Outlet /></main></div>;
 }
 const AdminOnly = () => (useMe().role === 'admin' ? <Outlet /> : <Navigate to="/" replace />);
