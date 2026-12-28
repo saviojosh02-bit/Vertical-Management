@@ -55,7 +55,7 @@ create table __v__.admissions (
   subject text, preferred_days int[] not null default '{}', preferred_time time, notes text,
   stage text not null default 'new' check (stage in ('new','demo_booked','demo_done','converted','not_joining')), follow_up_date date,
   source text not null default 'manual' check (source in ('manual','zoho_form','bigin','import')), raw jsonb, bigin_id text unique, bigin_stage text,
-  received_at timestamptz not null default now(), student_id uuid references __v__.students(id) on delete set null, converted_at timestamptz,
+  received_at timestamptz not null default now(), student_id uuid references __v__.students(id) on delete set null, converted_at timestamptz, not_enrolled boolean not null default false,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );
 create table __v__.demos (
@@ -222,6 +222,22 @@ begin
   return sid;
 end $f$;
 
+/* A form whose student is already active: same first name, same phone or email, and no new subject asked for */
+create function __v__.link_enrolled() returns int language plpgsql security invoker set search_path = '' as $f$
+declare n int;
+begin
+  with m as (
+    select a.id, min(s.id::text)::uuid sid from __v__.admissions a join __v__.students s on s.status = 'active'
+      and lower(split_part(trim(a.student_name), ' ', 1)) = lower(split_part(trim(s.name), ' ', 1))
+      and (app.phones(a.phone_father, a.phone_mother, a.phone_student) && app.phones(s.phone_father, s.phone_mother, s.phone_student)
+        or lower(trim(a.parent_email)) in (lower(trim(s.parent_email)), lower(trim(s.email))) or lower(trim(a.email)) in (lower(trim(s.email)), lower(trim(s.parent_email))))
+      and (a.subject is null or not exists (select 1 from __v__.subjects j where j.name = a.subject) or exists (select 1 from __v__.student_subjects e where e.student_id = s.id and e.subject = a.subject))
+    where a.stage = 'new' and not a.not_enrolled and not exists (select 1 from __v__.demos d where d.admission_id = a.id)
+    group by a.id having count(*) = 1)
+  update __v__.admissions a set stage = 'converted', student_id = m.sid from m where a.id = m.id;
+  get diagnostics n = row_count; return n;
+end $f$;
+
 /* Write the class list for a date range from the weekly booked slots */
 create function __v__.make_classes(p_from date, p_to date) returns void language plpgsql security invoker set search_path = '' as $f$
 begin
@@ -266,7 +282,7 @@ begin
   update __v__.class_students set attended = case when p_status = 'conducted' then student_id = any(p_attended) else null end where class_id = p_class;
 end $f$;
 revoke all on all functions in schema __v__ from public, anon, authenticated;
-grant execute on function __v__.book_slot(uuid,uuid,text,text,int,int,date), __v__.book_demo(uuid,uuid,date,text,int,uuid), __v__.convert_admission(uuid,uuid[],text,text,int,int,date,text), __v__.make_classes(date,date), __v__.move_class(uuid,timestamptz,uuid), __v__.review_class(uuid,text,jsonb,uuid[],text,text,text) to authenticated, service_role;
+grant execute on function __v__.book_slot(uuid,uuid,text,text,int,int,date), __v__.book_demo(uuid,uuid,date,text,int,uuid), __v__.convert_admission(uuid,uuid[],text,text,int,int,date,text), __v__.link_enrolled(), __v__.make_classes(date,date), __v__.move_class(uuid,timestamptz,uuid), __v__.review_class(uuid,text,jsonb,uuid[],text,text,text) to authenticated, service_role;
 $tpl$;
 begin
   foreach v in array array['artico','clefverse','pitone'] loop

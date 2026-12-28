@@ -6,8 +6,15 @@ export const sb = createClient(URL_, KEY);
 export type V = 'artico' | 'clefverse' | 'pitone';
 export type Row = Record<string, any>;
 export const VERTICALS: { id: V; name: string; sub: string }[] = [
-  { id: 'artico', name: 'Artico', sub: 'The Art School' }, { id: 'clefverse', name: 'Clefverse', sub: 'Music' }, { id: 'pitone', name: 'Pitone', sub: 'Coding' },
+  { id: 'artico', name: 'Artico', sub: 'The Art School' }, { id: 'clefverse', name: 'Clefverse', sub: 'Music Hub' }, { id: 'pitone', name: 'Pitone', sub: 'Coding' },
 ];
+/** The student in Master data this form most likely belongs to, for a person to confirm. */
+const last9 = (x: any) => { const d = String(x ?? '').replace(/\D/g, ''); return d.length >= 8 ? d.slice(-9) : ''; };
+export function likely(a: Row, students: Row[]): Row | null {
+  if (a.student_id || a.not_enrolled) return null;
+  const n = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, ' ').trim(), nm = n(a.student_name), first = nm.split(' ')[0], ph = [a.phone_father, a.phone_mother, a.phone_student].map(last9).filter(Boolean), em = [a.parent_email, a.email].filter(Boolean).map((x) => x.trim().toLowerCase());
+  return students.find((s) => s.status !== 'inactive' && ((n(s.name) === nm && nm.includes(' ')) || (n(s.name).split(' ')[0] === first && ([s.phone_father, s.phone_mother, s.phone_student].map(last9).some((x) => x && ph.includes(x)) || [s.parent_email, s.email].some((x) => x && em.includes(x.trim().toLowerCase())))))) ?? null;
+}
 export const vname = (v: string) => VERTICALS.find((x) => x.id === v)?.name ?? v;
 export const db = (v: V) => sb.schema(v as any) as any;
 

@@ -1,14 +1,14 @@
-import '@fontsource/open-sans/400.css'; import '@fontsource/open-sans/600.css'; import '@fontsource/open-sans/700.css';
-import '@fontsource-variable/anek-latin/standard.css';
+import '@fontsource-variable/inter';
 import './style.css';
-import './timetable.css';
+import './board.css';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { Row, V, VERTICALS, ok, sb, vname } from './lib/db';
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom';
+import { Row, V, VERTICALS, ok, sb } from './lib/db';
 import { Toaster } from './ui';
 import { Login, SetPassword } from './pages/auth';
 import { Overview } from './pages/overview';
+import { Shell, VICON } from './shell';
 import { Admission, Admissions } from './pages/admissions';
 import { Demos } from './pages/demos';
 import { TutorForm } from './pages/tutorform';
@@ -37,24 +37,12 @@ function Guard() {
   if (me === null) return <Navigate to="/login" replace />;
   return <Me.Provider value={me}><Outlet /></Me.Provider>;
 }
-const mine = (me: Row) => VERTICALS.filter((x) => me.role === 'admin' || me.verticals.includes(x.id));
+export const mine = (me: Row) => VERTICALS.filter((x) => me.role === 'admin' || me.verticals.includes(x.id));
 function Pick() {
   const me = useMe(), list = mine(me);
   if (me.role !== 'admin' && list.length === 1) return <Navigate to={`/${list[0].id}/overview`} replace />;
   return <main className="pick"><div className="pick-top"><img src="/logo-navy.png" alt="Chapterone Academy" width="110" /><div className="bar">{me.role === 'admin' && <Link className="btn ghost" to="/admin">Setup</Link>}<button className="btn ghost" onClick={() => sb.auth.signOut()}>Sign out</button></div></div>
-    <h1>Choose a vertical</h1><div className="pick-grid">{list.map((x) => <Link key={x.id} to={`/${x.id}/overview`} className={'pick-card ' + x.id}><strong>{x.name}</strong><span>{x.sub}</span></Link>)}</div></main>;
-}
-const NAV: [string, string][] = [['overview', 'Today'], ['admissions', 'New admissions'], ['demos', 'Demos'], ['reviews', 'Review system'], ['students', 'Master data'], ['tutors', 'Tutor database'], ['slots', 'Tutor slots'], ['converter', 'Time converter'], ['bulk', 'Bulk update']];
-function Shell() {
-  const v = useV(), me = useMe(), nav = useNavigate(), list = mine(me);
-  useEffect(() => { document.title = `${vname(v)} · Chapterone Portal`; }, [v]);
-  if (!list.some((x) => x.id === v)) return <Navigate to="/" replace />;
-  const link = ([k, l]: [string, string]) => <NavLink key={k} to={`/${v}/${k}`}>{l}</NavLink>;
-  return <div className={'desk ' + v}><header className="mast"><div className="mast-top"><Link to="/" className="mark"><img src="/logo-white.png" alt="Chapterone Academy, choose a vertical" width="74" /></Link>
-      <div className="verts" role="group" aria-label="Vertical">{list.map((x) => <Link key={x.id} to={`/${x.id}/overview`} className={x.id === v ? 'on' : ''} aria-current={x.id === v ? 'true' : undefined}>{x.name}</Link>)}</div>
-      <div className="mast-end">{me.role === 'admin' && <><NavLink to={`/${v}/settings`}>Settings</NavLink><Link to="/admin">Setup</Link></>}<span title={me.email}>{me.name || me.email}</span><button onClick={() => sb.auth.signOut()}>Sign out</button></div></div>
-    <nav className="work" aria-label="Pages">{NAV.slice(0, 4).map(link)}<i aria-hidden="true" />{NAV.slice(4, 7).map(link)}<i aria-hidden="true" />{NAV.slice(7).map(link)}</nav></header>
-    <main className="main" key={v}><Outlet /></main></div>;
+    <h1>Choose a vertical</h1><div className="pick-grid">{list.map((x) => { const I = VICON[x.id]; return <Link key={x.id} to={`/${x.id}/overview`} className={'pick-card ' + x.id}><span className="vicon"><I size={22} /></span><div><strong>{x.name}</strong><span>{x.sub}</span></div></Link>; })}</div></main>;
 }
 const AdminOnly = () => (useMe().role === 'admin' ? <Outlet /> : <Navigate to="/" replace />);
 createRoot(document.getElementById('root')!).render(<BrowserRouter><Toaster /><Routes>

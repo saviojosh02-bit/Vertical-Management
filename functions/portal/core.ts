@@ -147,6 +147,7 @@ async function formEntry(req: Request, d: Deps, token: string) {
   const row = { student_name: o.student_name, parent_name: o.parent_name ?? null, parent_email: o.parent_email ?? null, email: o.email ?? null, phone_father: o.phone_father ?? null, phone_mother: o.phone_mother ?? null, phone_student: o.phone_student ?? null, dob: o.dob ?? null, gender: o.gender ?? null, grade: o.grade ?? null, school: o.school ?? null, country: o.country ?? null, state: o.state ?? null, city: o.city ?? null, address: o.address ?? null, notes: o.notes ?? null, timezone: tz, source: 'zoho_form', raw: d.sql.json(raw) } as any;
   if (o.subject) { const [s] = await d.sql`select name from ${d.sql(h.vertical)}.subjects where active and (lower(name) = ${o.subject.toLowerCase()} or lower(name) like ${o.subject.toLowerCase().replace(/[%_\\]/g, '') + '%'}) order by sort limit 1`; row.subject = s?.name ?? o.subject; }
   await d.sql`insert into ${d.sql(h.vertical)}.admissions ${d.sql(row)}`;
+  await d.sql`select ${d.sql(h.vertical)}.link_enrolled()`;
   await d.sql`update app.hooks set last_at = now(), received = received + 1 where vertical = ${h.vertical}`;
   return { ok: true };
 }
@@ -288,6 +289,7 @@ async function biginSync(d: Deps) {
         }
         page++;
       }
+      await d.sql`select ${d.sql(m.vertical)}.link_enrolled()`;
       const msg = `${added} new, ${updated} updated`;
       await d.sql`update app.bigin_map set last_sync = ${started}, last_result = ${msg} where vertical = ${m.vertical}`;
       results.push({ vertical: m.vertical, message: msg });

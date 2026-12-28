@@ -66,6 +66,10 @@ revoke all on all tables in schema app from public, anon, authenticated;
 create function app.touch() returns trigger language plpgsql set search_path = '' as
 $$ begin new.updated_at := now(); return new; end $$;
 
+create function app.phones(variadic p text[]) returns text[] language sql immutable set search_path = '' as
+$$ select coalesce(array_agg(d), '{}') from (select right(regexp_replace(x, '\D', '', 'g'), 9) d from unnest(p) x) q where length(d) >= 8 $$;
+grant execute on function app.phones(text[]) to authenticated, service_role;
+
 -- Change history, written to the vertical's own activity table
 create function app.audit() returns trigger language plpgsql security definer set search_path = '' as $$
 declare o jsonb; n jsonb; d jsonb; rid uuid; lbl text;

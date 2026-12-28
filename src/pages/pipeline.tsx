@@ -1,0 +1,44 @@
+import { DragEvent, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { CalendarClock, CircleCheck, CircleDashed, CircleX, FileText, Flag, Phone, PhoneCall, Plus, Presentation, UserCheck } from 'lucide-react';
+import { Row, all, db, likely, ok } from '../lib/db';
+import { attempt } from '../ui';
+import { useV } from '../main';
+import { initials } from '../shell';
+import { IST, dateIn, dayTime, niceDate, today, zoneLabel } from '../lib/time';
+import { shortSubject } from '../lib/message';
+import { SOURCE, phoneOf } from '../lib/fields';
+
+export const loadPipe = async (v: any) => { await db(v).rpc('link_enrolled');
+  const [adm, demos, students, tutors] = await Promise.all([all(() => db(v).from('admissions').select('*').order('received_at', { ascending: false }).order('id')), all(() => db(v).from('demos').select('*').eq('status', 'booked').order('scheduled_at').order('id')), all(() => db(v).from('students').select('id,name,code,status,email,parent_email,phone_father,phone_mother,phone_student').order('id')), all(() => db(v).from('tutors').select('id,name').order('id'))]);
+  return { adm, students, demo: new Map(demos.map((d) => [d.admission_id, d])), tutor: new Map(tutors.map((t) => [t.id, t.name as string])), student: new Map(students.map((s) => [s.id, s])) }; };
+export type Pipe = Awaited<ReturnType<typeof loadPipe>>;
+export const monthOf = (a: Row) => dateIn(new Date(a.received_at)).slice(0, 7);
+export const monthName = (ym: string, short = false) => new Date(ym + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: short ? 'short' : 'long', year: 'numeric', timeZone: 'UTC' });
+export const already = (a: Row) => a.stage === 'converted' && !a.converted_at;
+export const months = (adm: Row[]) => [...new Set([today().slice(0, 7), ...adm.map(monthOf)])].sort().reverse();
+
+const COLS = [['new', 'New form', CircleDashed], ['demo_booked', 'Demo booked', Presentation], ['demo_done', 'Follow up', PhoneCall], ['converted', 'Converted', CircleCheck], ['not_joining', 'Not joining', CircleX]] as const;
+export function Board({ d, rows, reload }: { d: Pipe; rows: Row[]; reload: () => Promise<void> }) {
+  const v = useV(), nav = useNavigate(), [drag, setDrag] = useState<string | null>(null), [over, setOver] = useState(''), [more, setMore] = useState<Record<string, number>>({});
+  const open = (id: string, q = '') => nav(`/${v}/admissions/${id}${q}`);
+  // Dropping a card starts that step. Booking and converting need a tutor slot, so they open the student.
+  const drop = (e: DragEvent, k: string) => { e.preventDefault(); setOver(''); const a = rows.find((x) => x.id === (e.dataTransfer.getData('text/plain') || drag)); setDrag(null); if (!a || a.stage === k || a.stage === 'converted') return;
+    if (k === 'demo_booked') return open(a.id, '?do=demo'); if (k === 'converted') return open(a.id, '?do=convert'); if (d.demo.has(a.id)) return open(a.id);
+    attempt(async () => { await ok(db(v).from('admissions').update({ stage: k, follow_up_date: k === 'demo_done' ? today() : null }).eq('id', a.id)); await reload(); }, 'Moved'); };
+  return <div className="kanban">{COLS.map(([k, l, I]) => { const c = rows.filter((a) => a.stage === k), n = more[k] ?? 12; return <section key={k} className={over === k ? 'over' : ''} onDragOver={(e) => { e.preventDefault(); setOver(k); }} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver('')} onDrop={(e) => drop(e, k)} aria-label={l}>
+    <h2 className={'pill ' + k}><I size={16} />{l}<span>{c.length}</span></h2>
+    {c.slice(0, n).map((a) => { const m = d.demo.get(a.id), day = dateIn(new Date(a.received_at)), wait = Math.round((+new Date(today()) - +new Date(day)) / 864e5), twin = k === 'new' ? likely(a, d.students) : null, tz = a.timezone || IST, late = m && +new Date(m.scheduled_at) < Date.now(), tutor = m && d.tutor.get(m.tutor_id);
+      const flag: [string, string] | null = twin ? ['maybe', 'Maybe enrolled'] : already(a) ? ['done', 'Already enrolled'] : k === 'new' ? (wait === 0 ? ['done', 'Today'] : wait >= 3 ? ['urgent', `Waiting ${wait} days`] : null) : late ? ['urgent', 'Needs result'] : k === 'demo_done' && (a.follow_up_date ?? '') <= today() ? ['urgent', 'Follow up now'] : null;
+      return <article key={a.id} tabIndex={0} role="link" aria-label={a.student_name} draggable={k !== 'converted'} className={drag === a.id ? 'dragging' : ''} onDragStart={(e) => { e.dataTransfer.setData('text/plain', a.id); setDrag(a.id); }} onDragEnd={() => { setDrag(null); setOver(''); }} onClick={() => open(a.id)} onKeyDown={(e) => e.key === 'Enter' && open(a.id)}>
+        <div className="k-top"><FileText size={14} />{a.source === 'zoho_form' ? 'Zoho' : SOURCE[a.source]}{flag && <span className={'flag ' + flag[0]}>{flag[0] === 'maybe' || flag[1] === 'Already enrolled' ? <UserCheck size={12} /> : <Flag size={12} />}{flag[1]}</span>}</div>
+        <h3>{a.student_name}</h3><p>{shortSubject(a.subject) || 'Subject not given'}</p>
+        <div className="k-chip"><CalendarClock size={14} />{m ? <><b>{dayTime(new Date(m.scheduled_at), IST)}, {niceDate(dateIn(new Date(m.scheduled_at))).slice(0, -5)}</b></> : k === 'demo_done' && a.follow_up_date ? <>Follow up: <b>{niceDate(a.follow_up_date)}</b></> : k === 'converted' ? <>ID: <b>{d.student.get(a.student_id)?.code ?? 'not set'}</b></> : <>{a.timezone || a.country ? <b>{a.timezone ? zoneLabel(tz) : a.country}</b> : 'Place not given'}</>}</div>
+        <footer>{tutor ? <span className="ava" title={tutor}>{initials(tutor)}</span> : phoneOf(a) ? <Phone size={14} aria-label="Phone number given" /> : <span />}<time>{niceDate(day)}</time></footer></article>; })}
+    {c.length > n && <button className="newcard" onClick={() => setMore({ ...more, [k]: n + 30 })}>Show {Math.min(30, c.length - n)} more</button>}
+    {k === 'new' && <button className="newcard" onClick={() => nav(`/${v}/admissions?add=1`)}><Plus size={15} />Add student</button>}{!c.length && k !== 'new' && <div className="kempty">Drop a student here</div>}</section>; })}</div>;
+}
+export function Months({ d, pick }: { d: Pipe; pick: (m: string) => void }) {
+  const rows = months(d.adm).map((m) => { const a = d.adm.filter((x) => monthOf(x) === m), n = (k: string) => a.filter((x) => x.stage === k).length, en = a.filter(already).length, conv = n('converted') - en, base = a.length - en; return { m, all: a.length, en, new: n('new'), demo: n('demo_booked'), fu: n('demo_done'), conv, no: n('not_joining'), pc: base ? Math.round((conv / base) * 100) : null }; });
+  return <section className="card flush"><div className="scroll"><table><thead><tr>{['Month', 'Forms filled', 'Already enrolled', 'New', 'Demo booked', 'Follow up', 'Converted', 'Not joining', 'Conversion'].map((h, i) => <th key={h} className={i ? 'num' : ''}>{h}</th>)}</tr></thead><tbody>{rows.map((r) => <tr key={r.m} className="click" onClick={() => pick(r.m)}><td><button className="link strong">{monthName(r.m)}</button></td>{[r.all, r.en, r.new, r.demo, r.fu, r.conv, r.no].map((x, i) => <td key={i} className="num">{x}</td>)}<td className="num">{r.pc === null ? '' : `${r.pc}%`}</td></tr>)}</tbody></table></div></section>;
+}

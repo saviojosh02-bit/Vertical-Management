@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Row, all, db, useLoad } from '../lib/db';
 import { Head, State, Tabs, Tag } from '../ui';
 import { useV } from '../main';
@@ -7,7 +7,7 @@ import { IST, dateIn, niceDate, timeIn, today, zoneLabel } from '../lib/time';
 import { D_STATUS, label, phoneOf } from '../lib/fields';
 import { shortSubject } from '../lib/message';
 export function Demos() {
-  const v = useV(), nav = useNavigate(), [tab, setTab] = useState('today'), [from, setFrom] = useState(''), [to, setTo] = useState('');
+  const v = useV(), nav = useNavigate(), [sp, setSp] = useSearchParams(), tab = sp.get('tab') ?? 'today', setTab = (t: string) => setSp({ tab: t }), [from, setFrom] = useState(''), [to, setTo] = useState('');
   const { data: d, error } = useLoad(async () => { const [demos, adm, tutors] = await Promise.all([all(() => db(v).from('demos').select('*').order('scheduled_at').order('id')), all(() => db(v).from('admissions').select('*').neq('stage', 'new').order('id')), all(() => db(v).from('tutors').select('id,name').order('id'))]); return { demos, adm, a: new Map(adm.map((x) => [x.id, x])), t: new Map(tutors.map((x) => [x.id, x.name])) }; }, [v]);
   if (!d) return <><Head title="Demos" /><State error={error} loading={!error} /></>;
   const T = today(), day = (m: Row) => dateIn(new Date(m.scheduled_at)), now = Date.now();
