@@ -19,8 +19,16 @@ export const ZONES: { tz: string; label: string; country: string }[] = [
   { tz: 'Asia/Singapore', label: 'Singapore', country: 'Singapore' }, { tz: 'Asia/Kuala_Lumpur', label: 'Malaysia', country: 'Malaysia' }, { tz: 'Europe/Berlin', label: 'Germany', country: 'Germany' },
 ];
 export const COUNTRIES = [...new Set(ZONES.map((z) => z.country))];
-const ALIAS: Record<string, string> = { uk: 'United Kingdom', england: 'United Kingdom', scotland: 'United Kingdom', wales: 'United Kingdom', us: 'United States', usa: 'United States', america: 'United States', uae: 'United Arab Emirates', nz: 'New Zealand', aus: 'Australia', ksa: 'Saudi Arabia' };
-export const countryName = (s: string) => { const k = s.trim().toLowerCase(); return ALIAS[k] ?? COUNTRIES.find((c) => c.toLowerCase() === k) ?? s.trim(); };
+const ALIAS: Record<string, string> = { uk: 'United Kingdom', england: 'United Kingdom', scotland: 'United Kingdom', wales: 'United Kingdom', 'northern ireland': 'United Kingdom', 'england uk': 'United Kingdom', 'scotland uk': 'United Kingdom', 'wales uk': 'United Kingdom', 'northern ireland uk': 'United Kingdom', us: 'United States', usa: 'United States', america: 'United States', 'united states of america': 'United States', uae: 'United Arab Emirates', nz: 'New Zealand', newzealand: 'New Zealand', aus: 'Australia', ksa: 'Saudi Arabia', 'republic of ireland': 'Ireland' };
+export const countryName = (s: string) => { const k = s.trim().toLowerCase().replace(/[^a-z]+/g, ' ').trim(); return ALIAS[k] ?? COUNTRIES.find((c) => c.toLowerCase() === k) ?? s.trim(); };
+const STATES: Record<string, string> = Object.fromEntries(([
+  ['Australia/Sydney', 'new south wales,nsw,australian capital territory,act'], ['Australia/Melbourne', 'victoria,vic'], ['Australia/Brisbane', 'queensland,qld'], ['Australia/Adelaide', 'south australia'], ['Australia/Perth', 'western australia'], ['Australia/Hobart', 'tasmania'], ['Australia/Darwin', 'northern territory'],
+  ['America/New_York', 'connecticut,delaware,district of columbia,florida,georgia,maine,maryland,massachusetts,michigan,new hampshire,new jersey,new york,north carolina,ohio,pennsylvania,rhode island,south carolina,vermont,virginia,west virginia'],
+  ['America/Chicago', 'alabama,arkansas,illinois,iowa,louisiana,minnesota,mississippi,missouri,oklahoma,texas,wisconsin'], ['America/Denver', 'colorado,montana,new mexico,utah,wyoming'], ['America/Phoenix', 'arizona'], ['America/Los_Angeles', 'california,nevada,washington'], ['America/Anchorage', 'alaska'], ['Pacific/Honolulu', 'hawaii'],
+  ['America/Toronto', 'ontario,quebec'], ['America/Winnipeg', 'manitoba'], ['America/Regina', 'saskatchewan'], ['America/Edmonton', 'alberta'], ['America/Vancouver', 'british columbia'], ['America/Halifax', 'nova scotia,new brunswick,prince edward island'], ['America/St_Johns', 'newfoundland and labrador'],
+] as [string, string][]).flatMap(([z, l]) => l.split(',').map((x) => [x, z])));
+/** Time zone from country and, for large countries, the state. States split across two zones are left for a person to choose. */
+export const zoneFor = (country?: string | null, state?: string | null) => { if (!country) return null; const z = STATES[(state ?? '').trim().toLowerCase()]; return onlyZone(country) ?? (z && zonesOf(country).some((x) => x.tz === z) ? z : null); };
 export const zonesOf = (country?: string | null) => ZONES.filter((z) => z.country === country);
 /** The zone when a country has only one; null when someone must choose (US, Canada, Australia). */
 export const onlyZone = (country?: string | null) => { const z = zonesOf(country); return z.length === 1 ? z[0].tz : null; };

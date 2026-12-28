@@ -1,5 +1,5 @@
 # Chapterone Academic Portal
-Students, tutors, slots, admissions and class reviews for Artico, Clefverse and Pitone.
+Enquiries, demos, master data, tutor database, tutor slots and class reviews for Artico, Clefverse and Pitone.
 
 - `src/` the website (React, Vite), hosted on Vercel
 - `db/` the Supabase database, run in number order. Each vertical is its own schema with its own access rules

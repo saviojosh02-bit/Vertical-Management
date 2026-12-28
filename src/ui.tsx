@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { COUNTRIES, DAY3, ZONES, countryName, onlyZone, zonesOf } from './lib/time';
+import { COUNTRIES, DAY3, ZONES, countryName, zoneFor, zonesOf } from './lib/time';
 import { Row, nice } from './lib/db';
 
 let push: (m: string, bad?: boolean) => void = () => {};
@@ -36,26 +36,28 @@ export function ZoneSelect({ value, set, country, id, allowEmpty }: { value: str
     {own.length > 0 && <optgroup label={country}>{own.map((z) => <option key={z.tz} value={z.tz}>{z.label}</option>)}</optgroup>}
     <optgroup label={own.length ? 'Other' : 'All'}>{rest.map((z) => <option key={z.tz} value={z.tz}>{z.label}</option>)}</optgroup></select>;
 }
-export type Field = { key: string; label: string; type?: 'text' | 'area' | 'select' | 'date' | 'time' | 'tz' | 'country' | 'days'; options?: [string, string][]; list?: string[]; required?: boolean; hint?: string; full?: boolean };
+export type Field = { key: string; label: string; type?: 'text' | 'area' | 'select' | 'date' | 'time' | 'tz' | 'country' | 'days' | 'multi' | 'check'; options?: [string, string][]; list?: string[]; required?: boolean; hint?: string; full?: boolean };
 export function RecordForm({ fields, initial, onSave, saveLabel = 'Save', extra }: { fields: Field[]; initial: Row; onSave: (r: Row) => Promise<void>; saveLabel?: string; extra?: ReactNode }) {
   const [r, setR] = useState<Row>(initial), [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const set = (k: string, v: any) => setR((o) => { const n = { ...o, [k]: v }; if (k === 'country' && fields.some((f) => f.key === 'timezone')) { const z = onlyZone(countryName(v)); if (z) n.timezone = z; else if (zonesOf(countryName(v)).length && !zonesOf(countryName(v)).some((x) => x.tz === o.timezone)) n.timezone = ''; } return n; });
+  const set = (k: string, v: any) => setR((o) => { const n = { ...o, [k]: v }; if ((k === 'country' || k === 'state') && fields.some((f) => f.key === 'timezone')) { const z = zoneFor(countryName(n.country ?? ''), n.state); if (z) n.timezone = z; else if (k === 'country' && zonesOf(countryName(v)).length && !zonesOf(countryName(v)).some((x) => x.tz === o.timezone)) n.timezone = ''; } return n; });
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); const miss = fields.find((f) => f.required && !String(r[f.key] ?? '').trim()); if (miss) return setErr(`${miss.label} is needed.`);
     setBusy(true); setErr(''); const out: Row = {};
-    for (const f of fields) { const v = r[f.key]; out[f.key] = f.type === 'days' ? v ?? [] : typeof v === 'string' ? v.trim() || null : v ?? null; }
+    for (const f of fields) { const v = r[f.key]; out[f.key] = f.type === 'days' || f.type === 'multi' ? v ?? [] : f.type === 'check' ? !!v : typeof v === 'string' ? v.trim() || null : v ?? null; }
     if (typeof out.country === 'string') out.country = countryName(out.country);
     try { await onSave(out); } catch (x) { setErr(nice(x)); } setBusy(false);
   };
-  return <form className="form" onSubmit={save} noValidate>{fields.map((f) => { const id = 'f-' + f.key, v = r[f.key] ?? ''; return <div key={f.key} className={'field' + (f.full || f.type === 'area' || f.type === 'days' ? ' full' : '')}>
+  return <form className="form" onSubmit={save} noValidate>{fields.map((f) => { const id = 'f-' + f.key, v = r[f.key] ?? ''; return <div key={f.key} className={'field' + (f.full || f.type === 'area' || f.type === 'days' || f.type === 'multi' ? ' full' : '')}>
     <label htmlFor={id}>{f.label}{f.required && <b> *</b>}</label>
     {f.type === 'area' ? <textarea id={id} rows={3} value={v} onChange={(e) => set(f.key, e.target.value)} /> :
       f.type === 'select' ? <select id={id} value={v} onChange={(e) => set(f.key, e.target.value)}>{f.options!.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select> :
       f.type === 'tz' ? <ZoneSelect id={id} value={v} set={(x) => set(f.key, x)} country={countryName(r.country ?? '')} /> :
+      f.type === 'multi' ? <Pick value={v || []} set={(x) => set(f.key, x)} options={f.list ?? []} /> :
+      f.type === 'check' ? <label className="tick"><input id={id} type="checkbox" checked={!!v} onChange={(e) => set(f.key, e.target.checked)} />{f.hint}</label> :
       f.type === 'days' ? <Days value={v || []} set={(x) => set(f.key, x)} /> :
       <><input id={id} type={f.type === 'date' || f.type === 'time' ? f.type : 'text'} list={f.list || f.type === 'country' ? id + 'l' : undefined} value={v} onChange={(e) => set(f.key, e.target.value)} />
         {(f.list || f.type === 'country') && <datalist id={id + 'l'}>{(f.list ?? COUNTRIES).map((o) => <option key={o} value={o} />)}</datalist>}</>}
-    {f.hint && <small>{f.hint}</small>}</div>; })}
+    {f.hint && f.type !== 'check' && <small>{f.hint}</small>}</div>; })}
     {extra}{err && <div className="note bad full">{err}</div>}
     <div className="full bar"><button className="btn" disabled={busy}>{busy ? 'Saving…' : saveLabel}</button></div></form>;
 }
@@ -65,4 +67,12 @@ export const copy = async (t: string) => { try { await navigator.clipboard.write
 export function Sure({ label, sure, onYes, className = 'btn danger' }: { label: string; sure: string; onYes: () => void; className?: string }) {
   const [on, set] = useState(false); useEffect(() => { if (on) { const h = setTimeout(() => set(false), 4000); return () => clearTimeout(h); } }, [on]);
   return <button type="button" className={className} onClick={() => (on ? (set(false), onYes()) : set(true))}>{on ? sure : label}</button>;
+}
+export const Pick = ({ value, set, options }: { value: string[]; set: (v: string[]) => void; options: string[] }) => <div className="days">{options.map((o) => <button type="button" key={o} aria-pressed={value.includes(o)} className={value.includes(o) ? 'on' : ''} onClick={() => set(value.includes(o) ? value.filter((x) => x !== o) : [...value, o])}>{o}</button>)}</div>;
+/** A message ready to send: edit it, copy it, or open WhatsApp with it typed in. */
+export function Message({ title, text, phone, sent, onSent }: { title: string; text: string; phone?: string | null; sent?: boolean; onSent?: (v: boolean) => void }) {
+  const [t, set] = useState(text); useEffect(() => set(text), [text]);
+  const n = (phone ?? '').replace(/\D/g, '').replace(/^00/, '');
+  return <div className="message"><div className="card-head"><h3>{title}</h3>{onSent && <label className="tick"><input type="checkbox" checked={!!sent} onChange={(e) => onSent(e.target.checked)} />Sent</label>}</div>
+    <textarea rows={Math.min(12, t.split('\n').length + 1)} aria-label={title} value={t} onChange={(e) => set(e.target.value)} /><div className="bar"><button type="button" className="btn sm" onClick={() => copy(t)}>Copy</button>{n.length >= 10 && <a className="btn ghost sm" target="_blank" rel="noreferrer" href={`https://wa.me/${n}?text=${encodeURIComponent(t)}`}>Open in WhatsApp</a>}</div></div>;
 }

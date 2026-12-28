@@ -13,7 +13,9 @@ export const db = (v: V) => sb.schema(v as any) as any;
 
 export function nice(e: any): string {
   const m = String(e?.message ?? e ?? 'Something went wrong');
-  if (m.includes('slot_overlap')) return 'This tutor already has a slot that overlaps that time.';
+  if (m.includes('slots_tutor_id_weekday_start_time_key')) return 'This tutor already has a slot at that day and time.';
+  if (m.includes('slot_students_slot_id_student_id_key')) return 'This student is already in that slot.';
+  if (m.includes('subjects_name_key')) return 'That subject is already in the list.';
   if (m.includes('_code_key')) return 'That ID is already used by someone else.';
   if (m.includes('row-level security')) return 'You do not have access to do this.';
   if (/failed to fetch|networkerror/i.test(m)) return 'No connection. Check your internet and try again.';
@@ -38,7 +40,19 @@ export async function server(action: string, body: Row = {}): Promise<any> {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? 'The server did not answer. Try again.'); return j;
 }
 export const loadPeople = async (v: V) => {
-  const [tutors, students, slots] = await Promise.all([all(() => db(v).from('tutors').select('*').order('name').order('id')), all(() => db(v).from('students').select('*').order('name').order('id')), all(() => db(v).from('slots').select('*').order('start_min').order('id'))]);
-  return { tutors, students, slots, tutor: new Map(tutors.map((t) => [t.id, t])), student: new Map(students.map((s) => [s.id, s])) };
+  const get = (t: string, o = 'id') => all(() => db(v).from(t).select('*').order(o).order('id'));
+  const [tutors, students, rawSlots, seats, enrol, subs] = await Promise.all([get('tutors', 'name'), get('students', 'name'), get('slots', 'weekday'), get('slot_students'), get('student_subjects'), ok<Row[]>(db(v).from('subjects').select('*').order('sort'))]);
+  const tutor = new Map(tutors.map((t) => [t.id, t])), student = new Map(students.map((s) => [s.id, s]));
+  const bySlot = new Map<string, Row[]>(); seats.forEach((x) => bySlot.set(x.slot_id, [...(bySlot.get(x.slot_id) ?? []), x]));
+  const min = (s: Row) => s.weekday * 1440 + +s.start_time.slice(0, 2) * 60 + +s.start_time.slice(3, 5);
+  const slots: Row[] = rawSlots.map((s) => ({ ...s, seated: bySlot.get(s.id) ?? [], min: min(s) }));
+  const taken = new Map<string, Row[]>(); slots.forEach((s) => s.seated.length && taken.set(s.tutor_id, [...(taken.get(s.tutor_id) ?? []), s]));
+  // An empty slot that falls inside a booked class cannot be given to anyone
+  const busy = (s: Row, len: number) => (taken.get(s.tutor_id) ?? []).some((o) => o.id !== s.id && s.min < o.min + o.duration_min && o.min < s.min + len);
+  slots.forEach((s) => { s.show = s.seated.length ? (s.state === 'holiday' ? 'holiday' : s.seated.length < s.seats ? 'fill' : 'booked') : s.state === 'blocked' ? 'blocked' : busy(s, 15) ? 'busy' : 'open'; });
+  const slotsOf = new Map<string, Row[]>(); slots.forEach((s) => s.seated.forEach((x: Row) => slotsOf.set(x.student_id, [...(slotsOf.get(x.student_id) ?? []), s])));
+  const enrolOf = new Map<string, Row[]>(); enrol.forEach((e) => enrolOf.set(e.student_id, [...(enrolOf.get(e.student_id) ?? []), e]));
+  return { tutors, students, slots, tutor, student, busy, slotsOf, enrolOf, subjects: subs.filter((x) => x.active).map((x) => x.name as string), subjectRows: subs };
 };
 export type People = Awaited<ReturnType<typeof loadPeople>>;
+export const SHOW: Record<string, string> = { open: 'Available', booked: 'Booked', fill: 'Students to be filled', holiday: 'Student on holiday', blocked: 'Blocked', busy: 'In class' };

@@ -18,9 +18,14 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
     if (req.method !== 'POST') throw new Oops('Not found', 404);
+    const hook = new URL(req.url).searchParams.get('form');
+    if (hook) return reply(await formEntry(req, d, hook));
     const body = await req.json().catch(() => ({}));
     if (body.action === 'invite_info') return reply(await inviteInfo(d, body));
     if (body.action === 'accept_invite') return reply(await acceptInvite(d, body));
+    if (body.action === 'tutor_form_info') return reply(await tutorFormInfo(d, body));
+    if (body.action === 'tutor_form_submit') return reply(await tutorFormSubmit(d, body));
+    if (body.action === 'tutor_form_links') return reply(await tutorFormLinks(req, d, body));
     const cron = await isCron(req, d);
     if (!cron) await requireAdmin(req, d);
     switch (body.action) {
@@ -32,6 +37,8 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
       case 'bigin_pipelines': return reply(await biginPipelines(d));
       case 'bigin_map': return reply(await biginMap(d, body));
       case 'bigin_sync': return reply(await biginSync(d));
+      case 'hooks': return reply({ hooks: await d.sql`select * from app.hooks order by vertical` });
+      case 'hook_reset': await d.sql`update app.hooks set token = encode(extensions.gen_random_bytes(24), 'hex') where vertical = ${String(body.vertical)}`; return reply({ ok: true });
     }
     throw new Oops('Unknown action', 404);
   } catch (e) {
@@ -46,14 +53,16 @@ async function isCron(req: Request, d: Deps) {
   if (!r || (await sha(k)) !== (await sha(r.value))) throw new Oops('Not allowed', 401);
   return true;
 }
-async function requireAdmin(req: Request, d: Deps) {
+async function whoIs(req: Request, d: Deps) {
   const auth = req.headers.get('authorization') ?? '';
   const r = await d.fetch(`${d.url}/auth/v1/user`, { headers: { authorization: auth, apikey: d.anon } });
   if (!r.ok) throw new Oops('Please sign in again', 401);
   const u = await r.json();
-  const [s] = await d.sql`select 1 from public.staff where user_id = ${u.id} and active and role = 'admin'`;
-  if (!s) throw new Oops('Only an admin can do this', 403);
+  const [s] = await d.sql`select role, verticals from public.staff where user_id = ${u.id} and active`;
+  if (!s) throw new Oops('This account has no access', 403);
+  return s;
 }
+async function requireAdmin(req: Request, d: Deps) { if ((await whoIs(req, d)).role !== 'admin') throw new Oops('Only an admin can do this', 403); }
 
 /* ---------- staff ---------- */
 async function newInvite(d: Deps, userId: string) {
@@ -96,6 +105,102 @@ async function createStaff(d: Deps, b: any) {
   }
   await d.sql`insert into public.staff (user_id, email, name, role, verticals) values (${u.id}, ${email}, ${name}, ${role}, ${verticals})`;
   return { user_id: u.id, token: await newInvite(d, u.id) };
+}
+
+/* ---------- Zoho Forms: each submitted form becomes a new admission ---------- */
+const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const FIELDS: [string, string[]][] = [
+  ['student_name', ['student name', 'name of student', 'name of the student', 'students name', 'student full name', 'child name', 'childs name', 'name of child', 'student']],
+  ['parent_name', ['parent name', 'parents name', 'name of parent', 'father name', 'mother name', 'guardian name', 'parent', 'parent guardian name']],
+  ['parent_email', ['parent mail id', 'parent email', 'parent email id', 'email', 'email id', 'mail id', 'email address']], ['email', ['student email', 'student mail id', 'student email id']],
+  ['phone_father', ['mobile no father', 'father mobile', 'father number', 'phone', 'phone number', 'mobile', 'mobile number', 'mobile no', 'whatsapp number', 'whatsapp', 'contact number', 'parent phone', 'parent mobile number']],
+  ['phone_mother', ['mobile no mother', 'mother mobile', 'mother number']], ['phone_student', ['mobile no student', 'student mobile', 'student phone', 'student number']],
+  ['dob', ['date of birth', 'dob', 'birth date', 'student date of birth']], ['gender', ['gender', 'sex']], ['grade', ['grade', 'class', 'year', 'year level', 'student grade']], ['school', ['school name', 'school']],
+  ['country', ['country']], ['state', ['state', 'province', 'region']], ['city', ['city', 'city region', 'suburb', 'town']], ['address', ['address']],
+  ['subject', ['subject', 'subjects', 'course', 'courses', 'interested in', 'program', 'class interested', 'course interested']], ['notes', ['notes', 'message', 'comments', 'remarks', 'preferred time', 'preferred timing']],
+];
+const COUNTRY: Record<string, string> = { uk: 'United Kingdom', england: 'United Kingdom', 'england uk': 'United Kingdom', scotland: 'United Kingdom', 'scotland uk': 'United Kingdom', wales: 'United Kingdom', 'wales uk': 'United Kingdom', 'northern ireland uk': 'United Kingdom', 'northern ireland': 'United Kingdom', 'united kingdom': 'United Kingdom',
+  'republic of ireland': 'Ireland', ireland: 'Ireland', usa: 'United States', us: 'United States', america: 'United States', 'united states of america': 'United States', 'united states': 'United States', newzealand: 'New Zealand', 'new zealand': 'New Zealand', australia: 'Australia', canada: 'Canada', india: 'India', uae: 'United Arab Emirates' };
+const text = (v: any): string => v == null ? '' : Array.isArray(v) ? v.map(text).filter(Boolean).join(', ') : typeof v === 'object' ? Object.values(v).map(text).filter(Boolean).join(' ') : String(v).trim();
+const isoDate = (s: string) => {
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0];
+  m = s.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[A-Za-z]*[-\s](\d{4})$/); if (!m) return null;
+  const mo = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase()) / 3; return Number.isInteger(mo) && mo >= 0 ? `${m[3]}-${String(mo + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+};
+async function formEntry(req: Request, d: Deps, token: string) {
+  const [h] = await d.sql`select vertical from app.hooks where token = ${token}`;
+  if (!h) throw new Oops('Unknown form address', 404);
+  const bytes = await req.text(); if (bytes.length > 100_000) throw new Oops('Entry is too large', 413);
+  let raw: Record<string, any> = {}; const type = req.headers.get('content-type') ?? '';
+  try {
+    if (type.includes('json')) raw = JSON.parse(bytes);
+    else if (type.includes('multipart')) (await new Response(bytes, { headers: { 'content-type': type } }).formData()).forEach((v, k) => { raw[k] = typeof v === 'string' ? v : v.name; });
+    else raw = Object.fromEntries(new URLSearchParams(bytes));
+  } catch { throw new Oops('The entry could not be read'); }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Object.keys(raw).length) throw new Oops('The entry is empty');
+  const flat = new Map(Object.entries(raw).map(([k, v]) => [key(k.replace(/([a-z])([A-Z])/g, '$1 $2')), text(v)])); const o: Record<string, any> = {};
+  for (const [f, names] of FIELDS) for (const n of names) if (flat.get(n)) { o[f] = flat.get(n)!.slice(0, 2000); break; }
+  if (o.dob) { o.dob = isoDate(o.dob); if (o.dob && isNaN(+new Date(o.dob + 'T00:00:00Z'))) o.dob = null; }
+  if (o.country) o.country = COUNTRY[key(o.country)] ?? o.country;
+  o.student_name ??= flat.get('name') || (o.parent_name ? `Child of ${o.parent_name}` : 'No name in form');
+  const tz = TZ[key(o.country ?? '')] ?? null;
+  const row = { student_name: o.student_name, parent_name: o.parent_name ?? null, parent_email: o.parent_email ?? null, email: o.email ?? null, phone_father: o.phone_father ?? null, phone_mother: o.phone_mother ?? null, phone_student: o.phone_student ?? null, dob: o.dob ?? null, gender: o.gender ?? null, grade: o.grade ?? null, school: o.school ?? null, country: o.country ?? null, state: o.state ?? null, city: o.city ?? null, address: o.address ?? null, notes: o.notes ?? null, timezone: tz, source: 'zoho_form', raw: d.sql.json(raw) } as any;
+  if (o.subject) { const [s] = await d.sql`select name from ${d.sql(h.vertical)}.subjects where active and (lower(name) = ${o.subject.toLowerCase()} or lower(name) like ${o.subject.toLowerCase().replace(/[%_\\]/g, '') + '%'}) order by sort limit 1`; row.subject = s?.name ?? o.subject; }
+  await d.sql`insert into ${d.sql(h.vertical)}.admissions ${d.sql(row)}`;
+  await d.sql`update app.hooks set last_at = now(), received = received + 1 where vertical = ${h.vertical}`;
+  return { ok: true };
+}
+
+/* ---------- Tutor details form: a personal one-time link for each tutor ---------- */
+async function tutorFormLinks(req: Request, d: Deps, b: any) {
+  const me = await whoIs(req, d); const v = String(b.vertical);
+  if (!VERTICALS.includes(v) || !(me.role === 'admin' || me.verticals.includes(v))) throw new Oops('You do not have access to do this', 403);
+  const out = [];
+  for (const id of (Array.isArray(b.tutor_ids) ? b.tutor_ids : []).slice(0, 200).map(String)) {
+    const [t] = await d.sql`select id, name, form_filled_at from ${d.sql(v)}.tutors where id = ${id}`; if (!t) continue;
+    if (t.form_filled_at && me.role !== 'admin') throw new Oops(`${t.name} already filled the form. Only an admin can send it again.`, 403);
+    const token = random();
+    await d.sql`update app.tutor_forms set used_at = now() where tutor_id = ${id} and used_at is null`;
+    await d.sql`insert into app.tutor_forms (token_hash, vertical, tutor_id, expires_at) values (${await sha(token)}, ${v}, ${id}, now() + interval '30 days')`;
+    await d.sql`update ${d.sql(v)}.tutors set form_sent_at = now() where id = ${id}`;
+    out.push({ id, name: t.name, token });
+  }
+  return { links: out };
+}
+async function findForm(d: Deps, token: unknown) {
+  const [f] = await d.sql`select * from app.tutor_forms where token_hash = ${await sha(String(token ?? ''))} and used_at is null and expires_at > now()`;
+  const [t] = f ? await d.sql`select id, name, subjects from ${d.sql(f.vertical)}.tutors where id = ${f.tutor_id}` : [];
+  if (!t) throw new Oops('This link has expired or was already used. Please ask Chapterone Academy for a new one.');
+  return { f, t };
+}
+async function tutorFormInfo(d: Deps, b: any) {
+  const { f, t } = await findForm(d, b.token);
+  return { vertical: f.vertical, name: t.name, subjects: (await d.sql`select name from ${d.sql(f.vertical)}.subjects where active order by sort`).map((x: any) => x.name), chosen: t.subjects };
+}
+async function tutorFormSubmit(d: Deps, b: any) {
+  const { f, t } = await findForm(d, b.token); const x = b.data ?? {};
+  const g = (k: string, max = 200) => String(x[k] ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const need: [string, string][] = [['name', 'Full name'], ['dob', 'Date of birth'], ['phone', 'Mobile number'], ['gender', 'Gender'], ['address', 'Address'], ['qualification', 'Highest qualification'], ['father_name', 'Father’s full name'], ['email', 'Email'], ['pan', 'PAN number'], ['aadhaar', 'Aadhaar number'], ['bank_name', 'Bank name'], ['bank_branch', 'Bank branch'], ['bank_account', 'Bank account number'], ['ifsc', 'IFSC code'], ['pincode', 'Pincode'], ['state', 'State'], ['district', 'District']];
+  for (const [k, l] of need) if (!g(k)) throw new Oops(`${l} is needed`);
+  const digits = (k: string) => g(k).replace(/\D/g, ''), pan = g('pan').toUpperCase().replace(/\s/g, ''), ifsc = g('ifsc').toUpperCase().replace(/\s/g, '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(g('dob')) || isNaN(+new Date(g('dob'))) || new Date(g('dob')) > new Date()) throw new Oops('Check the date of birth');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g('email'))) throw new Oops('Check the email address');
+  if (digits('phone').length < 10 || digits('phone').length > 15) throw new Oops('Check the mobile number');
+  if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) throw new Oops('PAN has 5 letters, 4 numbers and 1 letter');
+  if (digits('aadhaar').length !== 12) throw new Oops('Aadhaar has 12 numbers');
+  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) throw new Oops('IFSC has 4 letters, a zero, then 6 letters or numbers');
+  if (digits('bank_account').length < 8 || digits('bank_account').length > 18) throw new Oops('Check the bank account number');
+  if (digits('pincode').length !== 6) throw new Oops('Pincode has 6 numbers');
+  if (x.declaration !== true) throw new Oops('Tick the declaration to finish');
+  const allowed = new Set((await d.sql`select name from ${d.sql(f.vertical)}.subjects where active`).map((s: any) => s.name));
+  const subjects = (Array.isArray(x.subjects) ? x.subjects : []).map(String).filter((s: string) => allowed.has(s)); if (!subjects.length) throw new Oops('Choose what you teach');
+  const p = { dob: g('dob'), address: g('address', 600), qualification: g('qualification'), pan, aadhaar: digits('aadhaar'), bank_name: g('bank_name'), bank_branch: g('bank_branch'), bank_account: digits('bank_account'), ifsc, pincode: digits('pincode'), state: g('state'), locality: g('locality'), district: g('district'), father_name: g('father_name'), declaration: true, uan: g('uan') || null, esi: g('esi') || null };
+  await d.sql.begin(async (q: any) => {
+    const u = await q`update app.tutor_forms set used_at = now() where token_hash = ${f.token_hash} and used_at is null`; if (!u.count) throw new Oops('This form was already sent');
+    await q`update ${q(f.vertical)}.tutors set name = ${g('name')}, phone = ${g('phone')}, email = ${g('email')}, gender = ${g('gender')}, subjects = ${subjects}, form_filled_at = now() where id = ${t.id}`;
+    await q`insert into ${q(f.vertical)}.tutor_private ${q({ tutor_id: t.id, ...p })} on conflict (tutor_id) do update set ${q(p)}`;
+  });
+  return { ok: true };
 }
 
 /* ---------- Bigin (read only) ---------- */
@@ -175,7 +280,7 @@ async function biginSync(d: Deps) {
             let k: any = {};
             if (r.Contact_Name?.id) k = (await get(`Contacts/${r.Contact_Name.id}?fields=First_Name,Last_Name,Email,Phone,Mobile,Mailing_Country`).catch(() => ({}))).data?.[0] ?? {};
             const country = k.Mailing_Country ?? null;
-            const x = await d.sql`insert into ${d.sql(m.vertical)}.admissions (student_name, parent_name, phone, email, country, timezone, notes, source, bigin_id, bigin_stage, created_at)
+            const x = await d.sql`insert into ${d.sql(m.vertical)}.admissions (student_name, parent_name, phone_father, parent_email, country, timezone, notes, source, bigin_id, bigin_stage, received_at)
               values (${r.Deal_Name || r.Contact_Name?.name || 'No name in Bigin'}, ${r.Contact_Name?.name ?? null}, ${k.Mobile || k.Phone || null}, ${k.Email ?? null}, ${country}, ${TZ[String(country ?? '').trim().toLowerCase()] ?? null}, ${r.Description ?? null}, 'bigin', ${String(r.id)}, ${r.Stage ?? null}, ${r.Created_Time ? new Date(r.Created_Time) : started})
               on conflict (bigin_id) do nothing`;
             added += x.count;

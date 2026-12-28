@@ -7,7 +7,9 @@ import { Row, V, VERTICALS, ok, sb, vname } from './lib/db';
 import { Toaster } from './ui';
 import { Login, SetPassword } from './pages/auth';
 import { Overview } from './pages/overview';
-import { Admissions, Assign } from './pages/admissions';
+import { Admission, Admissions } from './pages/admissions';
+import { Demos } from './pages/demos';
+import { TutorForm } from './pages/tutorform';
 import { Students, Tutors } from './pages/people';
 import { Slots } from './pages/slots';
 import { Reviews } from './pages/reviews';
@@ -37,26 +39,26 @@ const mine = (me: Row) => VERTICALS.filter((x) => me.role === 'admin' || me.vert
 function Pick() {
   const me = useMe(), list = mine(me);
   if (me.role !== 'admin' && list.length === 1) return <Navigate to={`/${list[0].id}/overview`} replace />;
-  return <main className="pick"><div className="pick-top"><img src="/logo-navy.png" alt="Chapterone Academy" width="110" /><div className="bar">{me.role === 'admin' && <Link className="btn ghost" to="/admin">People and Bigin</Link>}<button className="btn ghost" onClick={() => sb.auth.signOut()}>Sign out</button></div></div>
+  return <main className="pick"><div className="pick-top"><img src="/logo-navy.png" alt="Chapterone Academy" width="110" /><div className="bar">{me.role === 'admin' && <Link className="btn ghost" to="/admin">Setup</Link>}<button className="btn ghost" onClick={() => sb.auth.signOut()}>Sign out</button></div></div>
     <h1>Choose a vertical</h1><div className="pick-grid">{list.map((x) => <Link key={x.id} to={`/${x.id}/overview`} className={'pick-card ' + x.id}><strong>{x.name}</strong><span>{x.sub}</span></Link>)}</div></main>;
 }
-const NAV: [string, string][] = [['overview', 'Overview'], ['admissions', 'New admissions'], ['students', 'Students'], ['tutors', 'Tutors'], ['slots', 'Tutor slots'], ['reviews', 'Class reviews'], ['converter', 'Time converter'], ['bulk', 'Bulk update']];
+const NAV: [string, string][] = [['overview', 'Overview'], ['admissions', 'New admissions'], ['demos', 'Demos'], ['reviews', 'Review system'], ['students', 'Master data'], ['tutors', 'Tutor database'], ['slots', 'Tutor slots'], ['converter', 'Time converter'], ['bulk', 'Bulk update']];
 function Shell() {
   const v = useV(), me = useMe(), nav = useNavigate(), list = mine(me);
   useEffect(() => { document.title = `${vname(v)} · Chapterone Portal`; }, [v]);
   if (!list.some((x) => x.id === v)) return <Navigate to="/" replace />;
   return <div className="frame"><aside className="side"><Link to="/"><img src="/logo-navy.png" alt="Chapterone Academy, choose a vertical" width="104" /></Link>
     <label className={'switch ' + v}><span className="sr">Vertical</span><select value={v} onChange={(e) => nav(`/${e.target.value}/overview`)}>{list.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-    <nav>{NAV.map(([k, l]) => <NavLink key={k} to={`/${v}/${k}`}>{l}</NavLink>)}{me.role === 'admin' && <><NavLink to={`/${v}/settings`}>Settings</NavLink><Link to="/admin">People and Bigin</Link></>}</nav>
+    <nav>{NAV.map(([k, l]) => <NavLink key={k} to={`/${v}/${k}`}>{l}</NavLink>)}{me.role === 'admin' && <><NavLink to={`/${v}/settings`}>Settings</NavLink><Link to="/admin">Setup</Link></>}</nav>
     <div className="who"><span title={me.email}>{me.name || me.email}</span><button onClick={() => sb.auth.signOut()}>Sign out</button></div></aside>
     <main className="main" key={v}><Outlet /></main></div>;
 }
 const AdminOnly = () => (useMe().role === 'admin' ? <Outlet /> : <Navigate to="/" replace />);
 createRoot(document.getElementById('root')!).render(<BrowserRouter><Toaster /><Routes>
-  <Route path="/login" element={<Login />} /><Route path="/set-password" element={<SetPassword />} />
+  <Route path="/login" element={<Login />} /><Route path="/set-password" element={<SetPassword />} /><Route path="/tutor-form" element={<TutorForm />} />
   <Route element={<Guard />}><Route path="/" element={<Pick />} />
     <Route element={<AdminOnly />}><Route path="/admin" element={<Admin />} /></Route>
-    <Route path="/:v" element={<Shell />}><Route index element={<Navigate to="overview" replace />} /><Route path="overview" element={<Overview />} /><Route path="admissions" element={<Admissions />} /><Route path="assign/:id" element={<Assign />} />
+    <Route path="/:v" element={<Shell />}><Route index element={<Navigate to="overview" replace />} /><Route path="overview" element={<Overview />} /><Route path="admissions" element={<Admissions />} /><Route path="admissions/:id" element={<Admission />} /><Route path="demos" element={<Demos />} />
       <Route path="students" element={<Students />} /><Route path="tutors" element={<Tutors />} /><Route path="slots" element={<Slots />} /><Route path="reviews" element={<Reviews />} /><Route path="converter" element={<Converter />} /><Route path="bulk" element={<Bulk />} />
       <Route element={<AdminOnly />}><Route path="settings" element={<VSettings />} /></Route></Route></Route>
   <Route path="*" element={<Navigate to="/" replace />} /></Routes></BrowserRouter>);
