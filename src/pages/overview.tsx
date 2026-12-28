@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { CalendarDays, ChevronRight, ClipboardCheck, FileText, GraduationCap, KanbanSquare, Presentation, Rows3, Sparkles, ChartColumn } from 'lucide-react';
-import { Row, all, db, loadPeople, ok, useLoad, vname } from '../lib/db';
+import { Row, all, db, loadPeople, ok, useLoad } from '../lib/db';
 import { State } from '../ui';
 import { useMe, useV } from '../main';
 import { IST, addDays, dateIn, hm, minutesIn, timeIn, today, zoneLabel, zonedToUtc } from '../lib/time';
@@ -18,7 +18,7 @@ export function Overview() {
   const now = d.pipe.adm.filter((a) => monthOf(a) === M), act = d.p.students.filter((s) => s.status === 'active'), noSlot = act.filter((s) => !d.p.slotsOf.has(s.id)).length, rows = d.pipe.adm.filter((a) => !ym || monthOf(a) === ym);
   const stats: [any, number, string, string, string][] = [[FileText, now.length, `Forms filled in ${monthName(M).split(' ')[0]}`, `${now.filter(already).length} already enrolled`, 'admissions'], [Presentation, d.demos.length, 'Demos today', n?.result ? `${n.result} need a result` : 'No results pending', 'demos'], [ClipboardCheck, n?.due ?? 0, 'Classes to review', n?.tasks ? `${n.tasks} new ${n.tasks === 1 ? 'admission' : 'admissions'} with tasks` : 'No admission tasks', 'reviews'], [GraduationCap, act.length, 'Active students', noSlot ? `${noSlot} without a slot` : 'All have a slot', noSlot ? 'students?f=noslot' : 'students']];
   const urgent: [string, string, string] | null = n?.follow ? ['Follow-ups are due.', `${n.follow} ${n.follow === 1 ? 'parent is' : 'parents are'} waiting to hear from you after the demo.`, 'demos?tab=follow'] : n?.due ? ['Yesterday’s classes are ready.', `${n.due} to review.`, 'reviews'] : n?.fresh ? ['New forms are waiting.', `${n.fresh} ${n.fresh === 1 ? 'student needs' : 'students need'} a demo.`, 'admissions'] : null;
-  return <><h1>Welcome back{name && `, ${name}`}</h1><p className="lead">Forms, demos and classes for {vname(v)}, {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: IST })}.</p>
+  return <><h1>Welcome back{name && `, ${name}`}</h1>
     {urgent && <div className="banner"><span className="vicon"><Sparkles size={17} /></span><p><b>{urgent[0]}</b> {urgent[1]}</p><button className="btn ghost sm" onClick={() => nav(`/${v}/${urgent[2]}`)}>View</button></div>}
     <div className="stats">{stats.map(([I, x, l, s, to]) => <Link key={l} to={`/${v}/${to}`}><span className="tile-top"><span className="ico"><I size={18} /></span><span>View details<ChevronRight size={15} /></span></span><strong>{x}</strong><span>{l}</span><small>{s}</small></Link>)}</div>
     <div className="viewbar"><div className="seg" role="group" aria-label="View">{([['board', 'Board', KanbanSquare], ['day', 'Today’s timetable', Rows3], ['months', 'Form analysis', ChartColumn]] as const).map(([k, l, I]) => <button key={k} aria-pressed={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)}><I size={16} />{l}</button>)}</div>
