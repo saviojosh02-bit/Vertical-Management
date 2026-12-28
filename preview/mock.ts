@@ -69,3 +69,5 @@ import artico from '../public/artico.svg?raw'; import clef from '../public/clefv
 const u = (s: string) => 'data:image/svg+xml,' + encodeURIComponent(s), L: Record<string, string> = { '/artico.svg': u(artico), '/clefverse.svg': u(clef), '/pitone.svg': u(pit), '/artico-mark.svg': u(am), '/clefverse-mark.svg': u(cm), '/pitone-mark.svg': u(pm), '/logo-navy.png': navy };
 const set = Element.prototype.setAttribute; Element.prototype.setAttribute = function (k: string, v: string) { return set.call(this, k, k === 'src' && L[v] ? L[v] : v); };
 const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!; Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set(v: string) { src.set!.call(this, L[v] ?? v); } });
+// Some chat previews block form sending. The Save buttons call the page's own save step directly instead
+document.addEventListener('click', (e) => { const b = (e.target as Element).closest?.('button'), f = b?.form; if (!b || !f || b.type !== 'submit' || b.disabled) return; e.preventDefault(); f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }, true);
