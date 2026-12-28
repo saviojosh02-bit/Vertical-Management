@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
-import { CalendarDays, ChevronRight, ClipboardCheck, FileText, GraduationCap, KanbanSquare, Presentation, Rows3, Sparkles, Table2 } from 'lucide-react';
+import { CalendarDays, ChevronRight, ClipboardCheck, FileText, GraduationCap, KanbanSquare, Presentation, Rows3, Sparkles, ChartColumn } from 'lucide-react';
 import { Row, all, db, loadPeople, ok, useLoad, vname } from '../lib/db';
 import { State } from '../ui';
 import { useMe, useV } from '../main';
 import { IST, addDays, dateIn, hm, minutesIn, timeIn, today, zoneLabel, zonedToUtc } from '../lib/time';
 import { shortSubject } from '../lib/message';
 import type { Counts } from '../shell';
-import { Board, Months, already, loadPipe, monthName, monthOf, months } from './pipeline';
+import { Analysis } from './analysis';
+import { Board, already, loadPipe, monthName, monthOf, months } from './pipeline';
 export function Overview() {
   const v = useV(), me = useMe(), nav = useNavigate(), n = useOutletContext<Counts | null>(), [view, setView] = useState<'board' | 'day' | 'months'>('board'), [ym, setYm] = useState(''), T = today();
   const { data: d, error, reload } = useLoad(async () => { await ok(db(v).rpc('make_classes', { p_from: addDays(T, -7), p_to: addDays(T, 1) })); const a = zonedToUtc(T, '00:00', IST).toISOString(), b = zonedToUtc(addDays(T, 1), '00:00', IST).toISOString();
@@ -20,9 +21,9 @@ export function Overview() {
   return <><h1>Welcome back{name && `, ${name}`}</h1><p className="lead">Forms, demos and classes for {vname(v)}, {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: IST })}.</p>
     {urgent && <div className="banner"><span className="vicon"><Sparkles size={17} /></span><p><b>{urgent[0]}</b> {urgent[1]}</p><button className="btn ghost sm" onClick={() => nav(`/${v}/${urgent[2]}`)}>View</button></div>}
     <div className="stats">{stats.map(([I, x, l, s, to]) => <Link key={l} to={`/${v}/${to}`}><span className="tile-top"><span className="ico"><I size={18} /></span><span>View details<ChevronRight size={15} /></span></span><strong>{x}</strong><span>{l}</span><small>{s}</small></Link>)}</div>
-    <div className="viewbar"><div className="seg" role="group" aria-label="View">{([['board', 'Board', KanbanSquare], ['day', 'Today’s timetable', Rows3], ['months', 'Months', Table2]] as const).map(([k, l, I]) => <button key={k} aria-pressed={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)}><I size={16} />{l}</button>)}</div>
+    <div className="viewbar"><div className="seg" role="group" aria-label="View">{([['board', 'Board', KanbanSquare], ['day', 'Today’s timetable', Rows3], ['months', 'Form analysis', ChartColumn]] as const).map(([k, l, I]) => <button key={k} aria-pressed={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)}><I size={16} />{l}</button>)}</div>
       {view === 'board' && <label className="inline"><CalendarDays size={16} /><select aria-label="Month" value={ym} onChange={(e) => setYm(e.target.value)}><option value="">All months ({d.pipe.adm.length})</option>{months(d.pipe.adm).map((m) => <option key={m} value={m}>{monthName(m)} ({d.pipe.adm.filter((a) => monthOf(a) === m).length})</option>)}</select></label>}</div>
-    {view === 'board' ? <Board d={d.pipe} rows={rows} reload={reload} /> : view === 'months' ? <Months d={d.pipe} pick={(m) => { setYm(m); setView('board'); }} /> : <DayGrid d={d} />}</>;
+    {view === 'board' ? <Board d={d.pipe} rows={rows} reload={reload} /> : view === 'months' ? <Analysis d={d.pipe} pick={(m) => { setYm(m); setView('board'); }} /> : <DayGrid d={d} />}</>;
 }
 function DayGrid({ d }: { d: any }) {
   const v = useV(), dt = d.demos as Row[];

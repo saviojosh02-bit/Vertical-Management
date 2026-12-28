@@ -116,11 +116,29 @@ const FIELDS: [string, string[]][] = [
   ['phone_father', ['mobile no father', 'father mobile', 'father number', 'phone', 'phone number', 'mobile', 'mobile number', 'mobile no', 'whatsapp number', 'whatsapp', 'contact number', 'parent phone', 'parent mobile number']],
   ['phone_mother', ['mobile no mother', 'mother mobile', 'mother number']], ['phone_student', ['mobile no student', 'student mobile', 'student phone', 'student number']],
   ['dob', ['date of birth', 'dob', 'birth date', 'student date of birth']], ['gender', ['gender', 'sex']], ['grade', ['grade', 'class', 'year', 'year level', 'student grade']], ['school', ['school name', 'school']],
-  ['country', ['country']], ['state', ['state', 'province', 'region']], ['city', ['city', 'city region', 'suburb', 'town']], ['address', ['address']],
-  ['subject', ['subject', 'subjects', 'course', 'courses', 'interested in', 'program', 'class interested', 'course interested']], ['notes', ['notes', 'message', 'comments', 'remarks', 'preferred time', 'preferred timing']],
+  ['country', ['country']], ['state', ['state', 'state territory', 'region', 'provinces territories', 'province', 'counties', 'scotland']], ['city', ['city', 'city region', 'suburb', 'town']], ['address', ['address', 'address street address']],
+  ['notes', ['notes', 'message', 'comments', 'any comments', 'remarks', 'preferred time', 'preferred timing']],
 ];
 const COUNTRY: Record<string, string> = { uk: 'United Kingdom', england: 'United Kingdom', 'england uk': 'United Kingdom', scotland: 'United Kingdom', 'scotland uk': 'United Kingdom', wales: 'United Kingdom', 'wales uk': 'United Kingdom', 'northern ireland uk': 'United Kingdom', 'northern ireland': 'United Kingdom', 'united kingdom': 'United Kingdom',
   'republic of ireland': 'Ireland', ireland: 'Ireland', usa: 'United States', us: 'United States', america: 'United States', 'united states of america': 'United States', 'united states': 'United States', newzealand: 'New Zealand', 'new zealand': 'New Zealand', australia: 'Australia', canada: 'Canada', india: 'India', uae: 'United Arab Emirates' };
+const SUBJECT = ['subject', 'subjects', 'course', 'courses', 'courses required', 'art dance courses', 'music programs instrumental vocal', 'interested in', 'program', 'class interested', 'course interested'];
+const STATES: Record<string, string> = Object.fromEntries(([
+  ['Australia/Sydney', 'new south wales,nsw,australian capital territory,act'], ['Australia/Melbourne', 'victoria,vic'], ['Australia/Brisbane', 'queensland,qld'], ['Australia/Adelaide', 'south australia'], ['Australia/Perth', 'western australia'], ['Australia/Hobart', 'tasmania'], ['Australia/Darwin', 'northern territory'],
+  ['America/New_York', 'connecticut,delaware,district of columbia,florida,georgia,maine,maryland,massachusetts,michigan,new hampshire,new jersey,new york,north carolina,ohio,pennsylvania,rhode island,south carolina,vermont,virginia,west virginia'],
+  ['America/Chicago', 'alabama,arkansas,illinois,iowa,louisiana,minnesota,mississippi,missouri,oklahoma,texas,wisconsin'], ['America/Denver', 'colorado,montana,new mexico,utah,wyoming'], ['America/Phoenix', 'arizona'], ['America/Los_Angeles', 'california,nevada,washington'], ['America/Anchorage', 'alaska'], ['Pacific/Honolulu', 'hawaii'],
+  ['America/Toronto', 'ontario,quebec'], ['America/Winnipeg', 'manitoba'], ['America/Regina', 'saskatchewan'], ['America/Edmonton', 'alberta'], ['America/Vancouver', 'british columbia'], ['America/Halifax', 'nova scotia,new brunswick,prince edward island'], ['America/St_Johns', 'newfoundland and labrador'],
+] as [string, string][]).flatMap(([z, l]) => l.split(',').map((x) => [x, z])));
+const BIG: Record<string, RegExp> = { Australia: /^Australia/, 'United States': /^(America|Pacific)/, Canada: /^America/ };
+const zone = (country: any, state: any) => { const z = STATES[key(String(state ?? ''))]; return TZ[key(country ?? '')] ?? (z && BIG[country]?.test(z) ? z : null); };
+// "Added Time" is written in the Zoho Forms account's own time zone. Anything that would be in the future is not trusted.
+const FORM_TZ = 'America/Los_Angeles';
+const addedTime = (s: string): Date | null => {
+  const m = s.match(/^(\S+) (\d{1,2}):(\d{2})(?::(\d{2}))?(?: ?([AP]M))?$/i), day = m && isoDate(m[1]); if (!m || !day) return null;
+  const h = (Number(m[2]) % (m[5] ? 12 : 24)) + (/pm/i.test(m[5] ?? '') ? 12 : 0), wall = Date.parse(`${day}T${String(h).padStart(2, '0')}:${m[3]}:${m[4] ?? '00'}Z`); if (isNaN(wall)) return null;
+  const off = (t: number) => Date.parse(new Date(t).toLocaleString('sv-SE', { timeZone: FORM_TZ }).replace(' ', 'T') + 'Z') - Math.floor(t / 1000) * 1000;
+  let t = wall - off(wall); t = wall - off(t); return t > Date.now() + 60_000 ? null : new Date(t);
+};
+const clock = (s: string) => { const m = s.match(/^(\d{1,2})(?:[:.](\d{2}))? ?([ap]m)$/i); return m ? `${String((Number(m[1]) % 12) + (/pm/i.test(m[3]) ? 12 : 0)).padStart(2, '0')}:${m[2] ?? '00'}` : null; };
 const text = (v: any): string => v == null ? '' : Array.isArray(v) ? v.map(text).filter(Boolean).join(', ') : typeof v === 'object' ? Object.values(v).map(text).filter(Boolean).join(' ') : String(v).trim();
 const isoDate = (s: string) => {
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0];
@@ -143,12 +161,29 @@ async function formEntry(req: Request, d: Deps, token: string) {
   if (o.dob) { o.dob = isoDate(o.dob); if (o.dob && isNaN(+new Date(o.dob + 'T00:00:00Z'))) o.dob = null; }
   if (o.country) o.country = COUNTRY[key(o.country)] ?? o.country;
   o.student_name ??= flat.get('name') || (o.parent_name ? `Child of ${o.parent_name}` : 'No name in form');
-  const tz = TZ[key(o.country ?? '')] ?? null;
-  const row = { student_name: o.student_name, parent_name: o.parent_name ?? null, parent_email: o.parent_email ?? null, email: o.email ?? null, phone_father: o.phone_father ?? null, phone_mother: o.phone_mother ?? null, phone_student: o.phone_student ?? null, dob: o.dob ?? null, gender: o.gender ?? null, grade: o.grade ?? null, school: o.school ?? null, country: o.country ?? null, state: o.state ?? null, city: o.city ?? null, address: o.address ?? null, notes: o.notes ?? null, timezone: tz, source: 'zoho_form', raw: d.sql.json(raw) } as any;
-  if (o.subject) { const [s] = await d.sql`select name from ${d.sql(h.vertical)}.subjects where active and (lower(name) = ${o.subject.toLowerCase()} or lower(name) like ${o.subject.toLowerCase().replace(/[%_\\]/g, '') + '%'}) order by sort limit 1`; row.subject = s?.name ?? o.subject; }
+  const seen = () => d.sql`update app.hooks set last_at = now(), received = received + 1 where vertical = ${h.vertical}`;
+  if (o.student_name === 'This is a test submission') { await seen(); return { ok: true, test: true }; } // the Test Webhook button in Zoho Forms
+  const extra: string[] = [], pref = [1, 2, 3].map((n) => [flat.get(`your preffered day ${n}`) ?? flat.get(`your preferred day ${n}`) ?? '', flat.get(`time slots ${n}`) ?? '']).filter(([a, b]) => a || b);
+  const days = [...new Set(pref.map(([a]) => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(a.slice(0, 3).toLowerCase())).filter((x) => x >= 0))];
+  if (pref.length) extra.push(`Preferred: ${pref.map((x) => x.join(' ').trim()).join(', ')}`);
+  if (flat.get('modes of learning')) extra.push(`Class type: ${flat.get('modes of learning')}`);
+  // Match each course ticked on the form to a subject in this vertical
+  const at = Object.entries(raw).find(([k, v]) => SUBJECT.includes(key(k.replace(/([a-z])([A-Z])/g, '$1 $2'))) && text(v)), asked = at ? (Array.isArray(at[1]) ? at[1] : [at[1]]).map(text).filter(Boolean) : [];
+  let subject: string | null = null;
+  if (asked.length) {
+    const subs: string[] = (await d.sql`select name from ${d.sql(h.vertical)}.subjects where active order by sort`).map((x: any) => x.name);
+    const find = (a: string) => { const q = a.toLowerCase(); return subs.find((x) => x.toLowerCase() === q) ?? subs.find((x) => x.toLowerCase().startsWith(q) || q.startsWith(x.toLowerCase())) ?? (q.length > 3 ? subs.find((x) => x.toLowerCase().includes(q)) : undefined) ?? (subs.length === 1 ? subs[0] : undefined); };
+    subject = asked.map(find).find(Boolean) ?? asked[0];
+    if (asked.length > 1 || (subject && !subject.toLowerCase().includes(asked[0].toLowerCase()))) extra.push(`Asked for: ${asked.join(', ')}`);
+  }
+  if (o.notes) extra.push(o.notes);
+  const got = addedTime(flat.get('added time') ?? '') ?? new Date();
+  const row = { student_name: o.student_name, parent_name: o.parent_name ?? null, parent_email: o.parent_email ?? null, email: o.email ?? null, phone_father: o.phone_father ?? null, phone_mother: o.phone_mother ?? null, phone_student: o.phone_student ?? null, dob: o.dob ?? null, gender: o.gender ?? null, grade: o.grade ?? null, school: o.school ?? null, country: o.country ?? null, state: o.state ?? null, city: o.city ?? null, address: o.address ?? null, notes: extra.join('\n') || null, timezone: zone(o.country, o.state), subject, preferred_days: days, preferred_time: pref.map(([, b]) => clock(b)).find(Boolean) ?? null, source: 'zoho_form', raw: d.sql.json(raw), received_at: got } as any;
+  // Zoho may send the same entry again after a slow reply
+  if ((await d.sql`select 1 from ${d.sql(h.vertical)}.admissions where source = 'zoho_form' and received_at = ${got} and student_name = ${row.student_name}`).length) return { ok: true, repeat: true };
   await d.sql`insert into ${d.sql(h.vertical)}.admissions ${d.sql(row)}`;
   await d.sql`select ${d.sql(h.vertical)}.link_enrolled()`;
-  await d.sql`update app.hooks set last_at = now(), received = received + 1 where vertical = ${h.vertical}`;
+  await seen();
   return { ok: true };
 }
 
